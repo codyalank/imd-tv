@@ -59,7 +59,9 @@ struct RootView: View {
     private func start() {
         Menus.shared.close()
         if app.providers.isEmpty { state.stack = [.setup(editId: nil)]; return }
+        if let name = UserDefaults.standard.string(forKey: "testprovider"), let p = app.providers.first(where: { $0.name == name }) { app.select(p) }
         live.reload()
+        if let ch = live.devTestPlay() { state.stack = [.live]; state.playFullScreen(ch.name, live: true); return }
         Task { await app.syncStale(); live.reload() }
         if app.settings.lastChannelOnStart, let ch = live.lastChannel() {
             state.stack = [.live]

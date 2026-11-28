@@ -360,6 +360,20 @@ final class LiveModel: ObservableObject {
         watched(ch)
     }
 
+    /// Developer check (devicectl launch args): `-testplay <n>` plays channel n of the current list; `-testts YES`
+    /// turns an Xtream .m3u8 link into its raw .ts form, which goes to mpv. Returns the channel played.
+    func devTestPlay() -> LiveChannel? {
+        let d = UserDefaults.standard
+        guard d.object(forKey: "testplay") != nil, channels.indices.contains(d.integer(forKey: "testplay")) else { return nil }
+        let ch = channels[d.integer(forKey: "testplay")]
+        guard var req = request(for: ch) else { return nil }
+        if d.bool(forKey: "testts") { req.url = req.url.replacingOccurrences(of: ".m3u8", with: ".ts") }
+        focused = ch; previewed = ch; previewedUrl = req.url
+        NSLog("HouseTV: testplay %@", ch.name)
+        player.play(req)
+        return ch
+    }
+
     /// Launch on the last channel full screen.
     func startOn(_ ch: LiveChannel) {
         focused = ch

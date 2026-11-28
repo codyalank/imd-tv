@@ -28,7 +28,7 @@ final class MPVEngine: PlaybackEngine {
         set("network-timeout", "15")
         set("subs-fallback", "yes")
         set("audio-channels", "auto-safe")
-        set("input-default-bindings", "no"); set("input-vo-keyboard", "no"); set("osc", "no")
+        set("input-default-bindings", "no"); set("input-vo-keyboard", "no")
         check(mpv_request_log_messages(h, "warn"))
         check(mpv_initialize(h))
         mpv_observe_property(h, 1, "paused-for-cache", MPV_FORMAT_FLAG)
@@ -44,7 +44,11 @@ final class MPVEngine: PlaybackEngine {
         }, Unmanaged.passRetained(self).toOpaque())
     }
 
-    private func set(_ k: String, _ v: String) { if let mpv { check(mpv_set_option_string(mpv, k, v)) } }
+    private func set(_ k: String, _ v: String) {
+        guard let mpv else { return }
+        let rc = mpv_set_option_string(mpv, k, v)
+        if rc < 0 { NSLog("HouseTV: mpv option %@=%@: %@", k, v, String(cString: mpv_error_string(rc))) }
+    }
     private func check(_ rc: Int32) { if rc < 0 { NSLog("HouseTV: mpv: %@", String(cString: mpv_error_string(rc))) } }
 
     private func command(_ args: [String]) {
@@ -115,13 +119,16 @@ final class MPVEngine: PlaybackEngine {
             case "core-idle": if started { owner.engineBuffering(self, (v ?? 0) != 0) }
             case "time-pos": if let v { lastPos = Int64(v * 1000) }
             case "duration": lastDur = v.map { Int64($0 * 1000) }
-            case "video-params/h": fmt.height = v.map(Int.init); owner.engineFormats(self, fmt)
+            case "video-params/h":
+                fmt.height = v.map(Int.init); owner.engineFormats(self, fmt)
+                if let v { NSLog("HouseTV: mpv video %dp", Int(v)) }
             case "container-fps": fmt.frameRate = v; owner.engineFormats(self, fmt)
             case "audio-params/channel-count": fmt.audioChannels = v.map(Int.init); owner.engineFormats(self, fmt)
             default: break
             }
         case .fileLoaded:
             started = true
+            NSLog("HouseTV: mpv file loaded")
         case .endFile(let reason, let err):
             // MPV_END_FILE_REASON_ERROR = 4
             if reason == 4 { owner.engineFailed(self, String(cString: mpv_error_string(err))) }
