@@ -94,6 +94,12 @@ fun HouseScreen(session: HouseSession, onLeave: () -> Unit) {
     Box(
         Modifier.fillMaxSize().background(Color.Black)
             .onPreviewKeyEvent { e ->
+                // Back closes an open panel here: Compose's focus system otherwise takes the first Back to clear the
+                // list's focus, leaving the list open and unfocused (seen on the Fire Stick).
+                if ((listOpen || infoOpen) && e.key == Key.Back) {
+                    if (e.type == KeyEventType.KeyUp) { listOpen = false; infoOpen = false }
+                    return@onPreviewKeyEvent true
+                }
                 if (listOpen) return@onPreviewKeyEvent false        // the list's own focus handles it
                 val up = e.type == KeyEventType.KeyUp
                 val down = e.type == KeyEventType.KeyDown

@@ -108,6 +108,11 @@ class RelayClient(baseUrl: String, val http: OkHttpClient) {
         post("/api/switch", JSONObject().put("index", index))
     }
 
+    /** Switch the whole house to any stream (a channel from this app's own playlists); the relay ingests [url] itself. */
+    suspend fun switchHouseTo(name: String, url: String) {
+        post("/api/switch", JSONObject().put("url", url).put("name", name))
+    }
+
     /** Turn the house channel off for every room. */
     suspend fun stopHouse() {
         post("/api/stop", JSONObject())

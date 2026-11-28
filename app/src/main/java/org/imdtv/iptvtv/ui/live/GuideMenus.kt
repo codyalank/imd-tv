@@ -80,6 +80,7 @@ fun GuideMenus(vm: LiveViewModel, state: GuideState) {
     val rail by vm.rail.collectAsState()
     val recordingOn by vm.recordingOn.collectAsState()
     val recordingOnChannel by vm.recordingOnChannel.collectAsState()
+    val houseOn = vm.houseOn
     val marks by vm.marks.collectAsState()
     val reminders by vm.reminders.collectAsState()
     when (m) {
@@ -97,6 +98,7 @@ fun GuideMenus(vm: LiveViewModel, state: GuideState) {
             (entry as? RailEntry.Custom)?.let { e ->
                 add(stringResource(R.string.live_menu_remove_from_group, e.group.name) to { state.refocusOnChange = true; vm.removeFromGroup(m.ch, e.group.id); state.menu = null })
             }
+            if (houseOn) add(stringResource(R.string.live_menu_watch_on_house) to { vm.watchOnHouse(m.ch); state.menu = null })
             if (recordingOn) add(stringResource(R.string.live_menu_recording) to { state.menu = GuideMenu.Recording(m.ch) })
             if (m.ch.hasCatchUp) add(stringResource(R.string.live_menu_catchup) to { state.menu = GuideMenu.CatchUp(m.ch) })
             add(stringResource(R.string.live_menu_guide_options) to { state.menu = GuideMenu.GuideOptions(m.ch) })
@@ -138,6 +140,7 @@ fun GuideMenus(vm: LiveViewModel, state: GuideState) {
                     else add(stringResource(R.string.live_menu_record_now) to { vm.recordNow(m.ch); state.menu = null })
                 }
                 if (m.ch.hasCatchUp) add(stringResource(R.string.live_menu_catchup) to { state.menu = GuideMenu.CatchUp(m.ch) })
+                if (houseOn) add(stringResource(R.string.live_menu_watch_on_house) to { vm.watchOnHouse(m.ch); state.menu = null })
                 add(stringResource(R.string.multi_add) to { vm.multiWatch.tryEmit(m.ch); state.menu = null })
                 add(stringResource(R.string.live_menu_audio_sync, syncLabel(vm.channelAudioDelay(m.ch) ?: vm.settings.collectAsState().value.audioDelayMs)) to { state.menu = GuideMenu.AudioSync(m.ch) })
                 val fav = m.ch.id in favourites

@@ -613,6 +613,24 @@ class HouseSession(private val context: Context, val prefs: HousePrefs) {
         offsetMs = c.patchRoom(prefs.roomId, offsetMs = offsetMs + deltaMs).offsetMs
     }
 
+    /**
+     * Put [url] on the whole house, from anywhere in the app (House needn't be open). Uses the running session's relay,
+     * else the saved server, else mDNS. @return null on success, else why it failed.
+     */
+    suspend fun sendToHouse(name: String, url: String): String? {
+        val c = client ?: (prefs.serverOverride ?: Discovery.find(context))?.let { RelayClient(it, http) }
+            ?: return "no relay set (House settings › server)"
+        return try {
+            c.switchHouseTo(name, url); null
+        } catch (e: RelayError) {
+            Log.e(TAG, "send to house failed: ${e.code}: ${e.message}")
+            "${e.code}: ${e.message}"
+        } catch (e: ProtocolException) {
+            Log.e(TAG, "send to house: bad reply", e)
+            e.message
+        }
+    }
+
     fun rename(name: String) {
         prefs.roomName = name
         command("rename") { c -> c.patchRoom(prefs.roomId, name = name) }

@@ -406,6 +406,31 @@ class LiveViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** House TV: "Watch on the whole house" in the channel menus (House switched on in its settings). */
+    val houseOn: Boolean get() = c.housePrefs.enabled
+
+    /** House TV: a channel sent to the whole house; the activity opens House once the relay has it. */
+    val houseSent = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /**
+     * House TV: the House Channel relay ingests [ch] for every room (any playlist channel, not only the relay's own list).
+     * The relay gets the full link, login included, as it would from its own M3U; parental locks ask first, as for playing.
+     */
+    fun watchOnHouse(ch: ChannelEntity) {
+        viewModelScope.launch {
+            val on = if (c.settings.settings.first().parentalOn) onNow(ch) else null
+            val until = on?.stop ?: (System.currentTimeMillis() + 3_600_000L)
+            if (!c.parental.allow(lockedNow(ch, on), "c${ch.id}", until, ask = true)) return@launch
+            val p = c.db.providerDao().get(ch.providerId) ?: return@launch
+            val src = if (ch.mergeHead) org.imdtv.iptvtv.data.repo.ChannelMerge.pick(c.db, c.http, ch,
+                settings.value.mergeBy, p.userAgent, p.login()) else ch
+            val url = org.imdtv.iptvtv.data.security.withLogin(src.streamUrl, p.login())
+            val err = c.house.sendToHouse(ch.displayName(strip.value), url)
+            if (err == null) { player.stop(); houseSent.tryEmit(Unit) }
+            else android.widget.Toast.makeText(getApplication(), "House Channel: $err", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
     /** #65 Multi-Watch: a channel asked for from the player menu; the activity adds it and opens Multi-Watch. */
     val multiWatch = kotlinx.coroutines.flow.MutableSharedFlow<ChannelEntity>(extraBufferCapacity = 1)
 

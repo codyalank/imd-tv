@@ -144,4 +144,5 @@
     <string name="multi_add_channel">Add channel</string>
     <string name="multi_locked">Locked</string>
     <string name="live_tab_house" translatable="false">House</string>
+    <string name="live_menu_watch_on_house" translatable="false">Watch on the whole house</string>
 </resources>
