@@ -363,15 +363,22 @@ class MainActivity : ComponentActivity() {
 
     /**
      * House Channel from ADB: `--es room_id <uuid> --es room_name <name> --es server <url>` provisions the room (id and
-     * name only on an unnamed TV), `--ez house true` opens House. Either opens House.
+     * name only on an unnamed TV), `--ez house true` opens House. Either opens House. `--ez house_on_boot true|false`
+     * makes this a dedicated House screen (start on boot + open House on start).
      */
     private fun houseIntent(i: android.content.Intent?) {
         if (i == null) return
         val provisioned = (application as IptvApp).container.housePrefs.provision(
             i.getStringExtra("room_id"), i.getStringExtra("room_name"), i.getStringExtra("server"))
         val wantHouse = i.getBooleanExtra("house", false)
+        // `--ez house_on_boot true`: a dedicated House screen (the Bars) — start on boot, straight into House.
+        if (i.hasExtra("house_on_boot")) {
+            val on = i.getBooleanExtra("house_on_boot", false)
+            (application as IptvApp).container.housePrefs.openOnStart = on
+            lifecycleScope.launch { (application as IptvApp).container.settings.update { it.copy(startOnBoot = on) } }
+        }
         // Once per intent: an activity re-created later (playlist added, language) gets the same intent back.
-        listOf("room_id", "room_name", "server", "house").forEach(i::removeExtra)
+        listOf("room_id", "room_name", "server", "house", "house_on_boot").forEach(i::removeExtra)
         if (provisioned || wantHouse) {
             app.houseRequested = true
             if (app.stack.value != listOf(Screen.Loading)) app.openHouse()
