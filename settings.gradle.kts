@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "iptv-tv"
-include(":app")
+include(":app", ":housesync")

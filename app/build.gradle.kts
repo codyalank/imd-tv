@@ -14,7 +14,8 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "org.imdtv.iptvtv"
+        // House TV fork: its own id, so it installs beside upstream IMD TV and the House Channel app.
+        applicationId = "net.codylab.housetv"
         // 25: Fire Stick 4K 1st gen (Fire OS 6 = Android 7.1) said "problem parsing the package" at 26 (#30).
         minSdk = 25
         targetSdk = 35
@@ -44,6 +45,11 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
+    }
+
+    // libsnapclient.so is a PIE executable (House Channel music); it must be extracted to nativeLibraryDir.
+    packaging {
+        jniLibs { useLegacyPackaging = true }
     }
 
     buildFeatures {
@@ -93,6 +99,8 @@ dependencies {
     implementation(libs.media3.dash) // DASH (.mpd) streams: iptv-org's BBC channels and some providers
     implementation(libs.media3.ui)
     implementation(libs.media3.ffmpeg)
+    implementation(libs.media3.okhttp) // House Channel player
+    implementation(project(":housesync"))
     implementation(libs.work.runtime)
     implementation(libs.coil.compose)
     implementation(libs.smbj) // recordings on a network share

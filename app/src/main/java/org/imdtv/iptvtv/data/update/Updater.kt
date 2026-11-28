@@ -28,7 +28,7 @@ import org.imdtv.iptvtv.IptvApp
 import java.io.File
 import java.io.IOException
 
-private const val RELEASES = "https://api.github.com/repos/majorleeevil/imd-tv/releases"
+private const val RELEASES = "https://api.github.com/repos/codyalank/imd-tv/releases" // House TV fork: its own releases, never upstream's (other app id + key)
 private const val APK_NAME = "imd-tv.apk"
 private const val CHECK_EVERY_MS = 60 * 60 * 1000L
 private const val LATER_MS = 24 * 60 * 60 * 1000L

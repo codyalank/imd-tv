@@ -143,4 +143,5 @@
     <string name="multi_hint">OK on a tile › Add channel · Back to leave</string>
     <string name="multi_add_channel">Add channel</string>
     <string name="multi_locked">Locked</string>
+    <string name="live_tab_house" translatable="false">House</string>
 </resources>

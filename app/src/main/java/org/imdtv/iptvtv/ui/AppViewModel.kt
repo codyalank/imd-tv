@@ -42,6 +42,8 @@ sealed interface Screen {
     data class SportsMatch(val game: org.imdtv.iptvtv.data.sports.Game) : Screen
     /** #65: up to four live channels at once (AppViewModel.multi). */
     data object MultiWatch : Screen
+    /** House Channel: this TV as a synced room of the whole-house channel. */
+    data object House : Screen
 }
 
 enum class RootBack { FOCUS_MENU, SHOW_HINT, EXIT }
@@ -79,6 +81,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Set once at launch when the app opens full screen on the last channel; the activity hands it to LiveViewModel. */
     val startChannel = MutableStateFlow<ChannelEntity?>(null)
     private var hasProvider = false
+    /** Set by the activity before the start stack is built (intent extra `house`, ADB provisioning). */
+    @Volatile var houseRequested = false
 
     init {
         // EPG schedule follows the interval setting (re-enqueued with UPDATE when it changes).
@@ -107,6 +111,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } else {
                 stack.value = start
             }
+            // House TV: open straight into House Channel (also on boot, with start-on-boot), or when ADB asked for it.
+            if (c.housePrefs.openOnStart || houseRequested) openHouse()
         }
     }
 
@@ -114,6 +120,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun selectTab(t: Tab) {
         if (t == Tab.SETTINGS) { push(Screen.Settings()); return }
+        // House plays its own stream: IMD's player stops, and Back returns to where the menu was.
+        if (t == Tab.HOUSE) { player.stop(); if (stack.value.last() != Screen.House) push(Screen.House); return }
         if (t != Tab.LIVE) player.stop() // the live preview shouldn't keep playing behind Movies/Series
         tab.value = t
         stack.value = listOf(when (t) { Tab.LIVE -> Screen.Live; Tab.SEARCH -> Screen.Search; Tab.RECORDINGS -> Screen.Recordings; Tab.SPORTS -> Screen.Sports; else -> Screen.Vod })
@@ -131,6 +139,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun openSettings(group: org.imdtv.iptvtv.ui.settings.SettingsGroup) = push(Screen.Settings(group))
 
     fun playFullScreen(title: String, live: Boolean) = push(Screen.Player(title, live))
+
+    /** House Channel from anywhere (start option, ADB provisioning): over the guide, so Back lands on Live. */
+    fun openHouse() {
+        player.stop()
+        if (stack.value.last() == Screen.House) return
+        stack.value = stack.value + Screen.House
+    }
 
     fun openMatch(g: org.imdtv.iptvtv.data.sports.Game) = push(Screen.SportsMatch(g))
 

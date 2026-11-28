@@ -1,3 +1,9 @@
+> [!NOTE]
+> **House TV** is a fork of [IMD TV](https://github.com/majorleeevil/imd-tv) with a **House** tab: the box joins a
+> [House Channel](#house-channel) relay as a room and plays the whole-house channel in sync with every other TV, while
+> everything else in IMD TV (your playlists, Plex, Jellyfin, Stremio, recordings) works as usual on top of it.
+> Its app id is `net.codylab.housetv`, so it installs beside IMD TV. Upstream changes are merged in from time to time.
+
 <p align="center">
 <a href="https://imd-tv.com"><img src="site/img/logo.png" width="132" alt="IMD TV logo"></a>
 </p>
@@ -469,6 +475,27 @@ Release builds are signed with the key described in `~/.config/iptv-tv/keystore.
 `IPTV_KEYSTORE_PROPERTIES`); without it they fall back to the debug key.
 
 </details>
+
+## House Channel
+
+House Channel is a self-hosted relay: one upstream connection (e.g. your Dispatcharr channel), one HLS stream stamped
+with wall-clock time, and every TV in the house playing the same frame at the same moment. House TV is its Android TV
+client.
+
+- **House** in the top menu turns this TV into a room. The first visit asks which room it is. The relay is found over
+  mDNS (`_housechannel._tcp`), or set its address in House settings.
+- **OK**: pick the channel for the whole house (the relay's own channel list), pause/resume the house movie, or turn the
+  house off. **▼**: sync info for this room; **◀ ▶** nudge the room 10 ms; **▼** again: room name, server, "Open House
+  when the app starts". **⏯** pauses the house movie. **Back** leaves House; the room goes offline and IMD TV is yours.
+- Sync is the House Channel app's: relay clock over `/ws/time`, programme-date-time on every segment, the relay's house
+  delay plus this room's offset, PI rate control and a learned seek lead. House runs its own player (platform speed,
+  no live speed control, no audio-delay sink), separate from IMD's.
+- Music on the house plays through the bundled snapclient (Snapcast, GPL-3.0) with the HLS picture muted.
+- ADB set-up of a room, e.g. taking over a room from the House Channel app:
+  `adb shell am start -S -n net.codylab.housetv/org.imdtv.iptvtv.MainActivity --es room_id <uuid> --es room_name "Bar Left" --es server http://<relay>:8000`
+
+The sync rules live in the `housesync` module (pure Kotlin, `./gradlew :housesync:test`), kept identical to the House
+Channel app's `sync` module.
 
 ## Licence
 

@@ -42,6 +42,9 @@ class AppContainer(context: Context) {
             .build()
     }
     val json: Json = xtreamJson()
+    /** House Channel room (House TV fork): one per app, it lives as long as the process. */
+    val housePrefs by lazy { org.imdtv.iptvtv.house.HousePrefs(appContext) }
+    val house by lazy { org.imdtv.iptvtv.house.HouseSession(appContext, housePrefs) }
     val prefs: DataStore<Preferences> by lazy {
         PreferenceDataStoreFactory.create { appContext.preferencesDataStoreFile("settings") }
     }

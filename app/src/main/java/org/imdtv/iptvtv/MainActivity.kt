@@ -98,6 +98,7 @@ class MainActivity : ComponentActivity() {
             systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
         } }
+        houseIntent(intent)
         CatalogueSyncWorker.runOnLaunch(this)
         lifecycleScope.launch { (application as IptvApp).container.updater.checkWhatsNew() }
         // Audio decoder (spec §4.4): the player rebuilds when idle, else from the next stream.
@@ -208,11 +209,12 @@ class MainActivity : ComponentActivity() {
                     if (t == Tab.SERIES) vod.setKind(Kind.SERIES)
                     app.selectTab(t)
                 }
+                val houseOn = remember { (application as IptvApp).container.housePrefs.enabled }
                 val nav = @androidx.compose.runtime.Composable {
                     TopNav(tab, onSelect = selectTab, Modifier.onFocusChanged { menuFocused = it.hasFocus }, menuFocus,
                         showClock = settings.showDateTime,
                         showDate = settings.showDate, pingMs = pingMs,
-                        tabs = org.imdtv.iptvtv.ui.visibleTabs(settings.recordingOn, settings.sportsTab))
+                        tabs = org.imdtv.iptvtv.ui.visibleTabs(settings.recordingOn, settings.sportsTab, houseOn))
                 }
                 val themeId = LocalTheme.current.id
                 // A channel from search: its category becomes the guide's, so zapping and Back behave as from the guide.
@@ -299,6 +301,7 @@ class MainActivity : ComponentActivity() {
                         }, onOpen = app::open)
                         // keyed: live → catch-up (Restart) swaps one Player for another here, and PlayerScreen's live-only state calls must not be reused
                         Screen.MultiWatch -> MultiWatchHost()
+                        Screen.House -> org.imdtv.iptvtv.house.HouseScreen((application as IptvApp).container.house, onLeave = { app.back() })
                         is Screen.Player -> androidx.compose.runtime.key(top) { PlayerScreen(app.player, top.title, live.takeIf { top.live }, onGuide = { app.back() }, showClock = settings.playerClock == org.imdtv.iptvtv.data.settings.PlayerClock.ALL ||
                             settings.playerClock == org.imdtv.iptvtv.data.settings.PlayerClock.LIVE && top.live, aspect = settings.videoAspect,
                             // Plus, Retro and Gamestation show their categories with the guide already.
@@ -340,6 +343,25 @@ class MainActivity : ComponentActivity() {
             }
             }
         }
+    }
+
+    /**
+     * House Channel from ADB: `--es room_id <uuid> --es room_name <name> --es server <url>` provisions the room (id and
+     * name only on an unnamed TV), `--ez house true` opens House. Either opens House.
+     */
+    private fun houseIntent(i: android.content.Intent?) {
+        if (i == null) return
+        val provisioned = (application as IptvApp).container.housePrefs.provision(
+            i.getStringExtra("room_id"), i.getStringExtra("room_name"), i.getStringExtra("server"))
+        if (provisioned || i.getBooleanExtra("house", false)) {
+            app.houseRequested = true
+            if (app.stack.value != listOf(Screen.Loading)) app.openHouse()
+        }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        if (!crashScreen) houseIntent(intent)
     }
 
     /** The last start crashed (#69): only its report is shown, so nothing else may touch the view models. */
