@@ -206,8 +206,8 @@ struct VodDetailScreen: View {
             .frame(width: 210.dp, height: 118.dp)
             .clipShape(RoundedRectangle(cornerRadius: 6.dp))
             .padding(3.dp)
-            .overlay(RoundedRectangle(cornerRadius: 8.dp).strokeBorder(f ? Color.white : .clear, lineWidth: 2.dp))
-            .scaleEffect(f ? 1.06 : 1)
+            .overlay(RoundedRectangle(cornerRadius: 8.dp, style: .continuous).strokeBorder(f ? Color.white.opacity(0.9) : .clear, lineWidth: 1.5.dp))
+            .appleFocus(f, radius: 8, lift: .poster)
             Text(ep.title).font(.inter(12 * scale, .semibold)).foregroundStyle(.white).lineLimit(1).padding(.top, 8.dp).padding(.bottom, 3.dp)
             if let plot = ep.plot {
                 Text(plot).font(.inter(9.5)).lineSpacing(2.dp).foregroundStyle(theme.colors.muted.color).lineLimit(2)

@@ -30,6 +30,13 @@ struct PlayerScreen: View {
                 Text(S.s("live_err_cant_play", vm?.focused?.name ?? title, err)).foregroundStyle(.white).font(.inter(14))
                     .padding(24.dp).background(Color(argb: 0xCC000000))
             }
+            if let vm, let ch = vm.lockedChannel {
+                // Parental controls kept it from playing (ui/PlayerScreen.kt): OK asks for the PIN again.
+                Text(S.s("live_parental_locked", ch.name) + (app.settings.unlockFor == .APP ? "\n" + S.s("live_parental_locked_app") : "")
+                     + "\n" + S.s("live_parental_locked_ok"))
+                    .font(.inter(14)).foregroundStyle(.white).multilineTextAlignment(.center)
+                    .padding(24.dp).glassPanel(radius: 12, tint: Color(argb: 0x8C000000))
+            }
             if let vm, !vm.typed.isEmpty { NumberBox(text: vm.typed) }
         }
         .onKeys { e in handle(e) }
@@ -70,7 +77,9 @@ struct PlayerScreen: View {
             }
         }
         switch e.key {
-        case .select: if !e.isDown && e.repeatCount == 0 { overlay = true }; return true
+        case .select:
+            if !e.isDown && e.repeatCount == 0 { if let ch = vm.lockedChannel { vm.preview(ch) } else { overlay = true } }
+            return true
         case .up: if e.isDown { arrow(.UP, first: e.repeatCount == 0) }; return true
         case .down: if e.isDown { arrow(.DOWN, first: e.repeatCount == 0) }; return true
         case .left: if e.isDown { arrow(.LEFT, first: e.repeatCount == 0) }; return true
@@ -151,7 +160,7 @@ struct PlayerClockView: View {
         TimelineView(.everyMinute) { ctx in
             Text(clockTime(Int64(ctx.date.timeIntervalSince1970 * 1000))).font(.inter(14)).foregroundStyle(.white)
                 .padding(.horizontal, 14.dp).padding(.vertical, 4.dp)
-                .background(Capsule().fill(Color(argb: 0x99000000)))
+                .glassPanel(radius: 999, tint: Color(argb: 0x66000000))
         }
     }
 }
@@ -162,7 +171,7 @@ struct NumberBox: View {
     var body: some View {
         Text(text).font(.inter(28, .semibold)).foregroundStyle(.white)
             .padding(.horizontal, 20.dp).padding(.vertical, 10.dp)
-            .background(RoundedRectangle(cornerRadius: 10.dp).fill(Color(argb: 0xCC000000)))
+            .glassPanel(radius: 10, tint: Color(argb: 0x8C000000))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
             .padding(.top, 40.dp).padding(.trailing, 48.dp)
     }
@@ -195,7 +204,7 @@ struct LiveOverlay: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Spacer()
                     HStack(alignment: .top, spacing: 18.dp) {
-                        ChannelLogo(url: ch.ch.logo, name: ch.name, fontSize: 18).padding(6.dp)
+                        ChannelLogo(url: ch.logo, name: ch.name, fontSize: 18).padding(6.dp)
                             .frame(width: 84.dp, height: 60.dp)
                             .background(RoundedRectangle(cornerRadius: 4.dp).fill(Color(argb: 0x33FFFFFF)))
                         VStack(alignment: .leading, spacing: 0) {
@@ -243,7 +252,7 @@ struct LiveOverlay: View {
                             card(focused: f, width: 190) {
                                 let fg: Color = f ? theme.colors.onFocus.color : .white
                                 HStack(spacing: 8.dp) {
-                                    ChannelLogo(url: r.ch.logo, name: r.name, fontSize: 12).padding(3.dp)
+                                    ChannelLogo(url: r.logo, name: r.name, fontSize: 12).padding(3.dp)
                                         .frame(width: 48.dp, height: 34.dp)
                                         .background(RoundedRectangle(cornerRadius: 3.dp).fill(Color(argb: 0x33FFFFFF)))
                                     VStack(alignment: .leading, spacing: 0) {
@@ -279,7 +288,8 @@ struct LiveOverlay: View {
 
     private func card<C: View>(focused: Bool, width: Double, @ViewBuilder content: () -> C) -> some View {
         content().frame(width: width.dp, height: 78.dp)
-            .background(RoundedRectangle(cornerRadius: 6.dp).fill(focused ? theme.colors.focus.color : Color(argb: 0x33FFFFFF)))
+            .background(RoundedRectangle(cornerRadius: 6.dp, style: .continuous).fill(focused ? theme.colors.focus.color : Color(argb: 0x33FFFFFF)))
+            .appleFocus(focused, radius: 6, lift: .tile)
     }
 
     private func playerMenu(_ ch: LiveChannel) {

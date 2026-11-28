@@ -200,7 +200,7 @@ private struct HouseOverlays: View {
                     }
                 }
                 .padding(.horizontal, 28.dp).padding(.vertical, 18.dp)
-                .background(RoundedRectangle(cornerRadius: 14.dp).fill(Panel))
+                .glassPanel(radius: 14, tint: Color(argb: 0x99101418))
                 .frame(maxWidth: 560.dp)
             }
             if let b = ui.banner {
@@ -209,7 +209,7 @@ private struct HouseOverlays: View {
                     Text(b).font(.inter(15, .semibold)).foregroundStyle(.white).lineLimit(1)
                 }
                 .padding(.horizontal, 18.dp).padding(.vertical, 8.dp)
-                .background(RoundedRectangle(cornerRadius: 20.dp).fill(Panel))
+                .glassPanel(radius: 20, tint: Color(argb: 0x99101418))
                 .padding(.top, 24.dp)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
@@ -264,7 +264,7 @@ private struct InfoPanel: View {
         }
         .padding(16.dp)
         .frame(width: 270.dp, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 14.dp).fill(Panel))
+        .glassPanel(radius: 14, tint: Color(argb: 0x99101418))
         .padding(20.dp)
     }
 }
@@ -295,7 +295,8 @@ private struct ChannelList: View {
         .padding(.vertical, 18.dp)
         .frame(width: 330.dp, alignment: .leading)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(Panel)
+        .background(ZStack { Rectangle().fill(.ultraThinMaterial); Color(argb: 0xB3101418) }
+            .overlay(alignment: .trailing) { Rectangle().fill(.white.opacity(0.12)).frame(width: 1) })
     }
 
     @ViewBuilder private func row(_ r: HouseHost.ListRow, focused: Bool) -> some View {
@@ -340,7 +341,8 @@ private struct Row1: View {
         }
         .padding(.horizontal, 10.dp).padding(.vertical, 6.dp)
         .frame(height: 40.dp)
-        .background(RoundedRectangle(cornerRadius: 10.dp).fill(focused ? Color.white : .clear))
+        .background(RoundedRectangle(cornerRadius: 10.dp, style: .continuous).fill(focused ? Color.white : .clear))
+        .appleFocus(focused, radius: 10, lift: .row, tilts: false)
         .padding(.horizontal, 10.dp)
     }
 

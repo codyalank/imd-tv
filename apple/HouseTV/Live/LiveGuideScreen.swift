@@ -32,6 +32,8 @@ struct LiveGuideScreen: View {
     @State private var leftHold = 0
     @State private var rightHold = 0
     @State private var railIndex = 0
+    @State private var railMove: RailMove?
+    private var menus: GuideMenus { GuideMenus(vm: vm, app: app, state: state) }
 
     private var settings: AppSettings { app.settings }
     private var shift: Double { headerShiftDp(settings.headerSize) }
@@ -72,7 +74,10 @@ struct LiveGuideScreen: View {
             .padding(.leading, 24.dp).padding(.top, (gridTop - 18).dp)
             GuideGrid(vm: vm, style: st, rows: rows, gridFocused: !state.menuFocused && !vm.railOpen && !Menus.shared.isOpen)
                 .padding(.leading, 24.dp).padding(.top, gridTop.dp)
-            if vm.railOpen { CategoryRail(vm: vm, index: railIndex) }
+            if vm.railOpen { CategoryRail(vm: vm, index: railIndex, movingKey: railMove?.key) }
+            if let hint = vm.rowMerge.map({ S.s("live_row_merge_hint", $0.name) }) ?? (vm.rowMove != nil ? S.s("live_row_move_hint") : railMove != nil ? S.s("live_rail_move_hint") : nil) {
+                InfoBar(text: hint).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom).padding(.bottom, 40.dp)
+            }
         }
         .onKeys(active: !state.menuFocused) { e in handle(e, st) }
         .onAppear {
@@ -121,6 +126,8 @@ struct LiveGuideScreen: View {
 
     private func handle(_ e: KeyEvent, _ st: GridStyle) -> Bool {
         if vm.railOpen { return railKey(e) }
+        if vm.rowMove != nil { return moveKey(e) }
+        if vm.rowMerge != nil { return mergeKey(e) }
         if vm.numberKey(e, fullScreen: false) { return true }
         let list = vm.channels
         guard !list.isEmpty else {
@@ -174,14 +181,61 @@ struct LiveGuideScreen: View {
         }
     }
 
-    private func focusRow(_ j: Int) {
+    /// A channel being moved: Up/Down carry it, OK drops it (saved as the list's own order), Back puts it back.
+    private func moveKey(_ e: KeyEvent) -> Bool {
+        guard var m = vm.rowMove, let i = m.order.firstIndex(where: { $0.id == m.id }) else { vm.rowMove = nil; return true }
+        switch e.key {
+        case .up, .down:
+            guard e.isDown else { return true }
+            let j = i + (e.key == .up ? -1 : 1)
+            guard m.order.indices.contains(j) else { return true }
+            m.order.swapAt(i, j)
+            vm.rowMove = m
+            focusRow(j, list: m.order)
+        case .select:
+            if !e.isDown && e.repeatCount == 0, let entry = vm.entry {
+                vm.rowMove = nil
+                vm.saveOrder(entry, m.order.map(\.ch.remoteId))
+                focusRow(vm.channels.firstIndex { $0.id == m.id } ?? 0)
+            }
+        case .back:
+            if e.isDown { vm.rowMove = nil; focusRow(m.start.firstIndex { $0.id == m.id } ?? 0) }
+        default: break
+        }
+        return true
+    }
+
+    /// Merge: arrows pick the channel to merge into, OK merges, Back cancels.
+    private func mergeKey(_ e: KeyEvent) -> Bool {
+        guard let src = vm.rowMerge else { return true }
+        let list = vm.channels
+        let i = min(vm.focusIndex, max(0, list.count - 1))
+        switch e.key {
+        case .up: if e.isDown, i > 0 { focusRow(i - 1) }
+        case .down: if e.isDown, i < list.count - 1 { focusRow(i + 1) }
+        case .channelUp, .channelDown: if e.isDown, !list.isEmpty { focusRow(max(0, min(list.count - 1, i + (e.key == .channelUp ? -rows : rows)))) }
+        case .select:
+            if !e.isDown && e.repeatCount == 0, list.indices.contains(i), list[i].id != src.id {
+                vm.rowMerge = nil
+                vm.merge(src, into: list[i])
+                focusRow(min(vm.channels.firstIndex { $0.id == list[i].id } ?? i, max(0, vm.channels.count - 1)))
+            }
+        case .back: if e.isDown { vm.rowMerge = nil }
+        default: break
+        }
+        return true
+    }
+
+    private func focusRow(_ j: Int, list: [LiveChannel]? = nil) {
+        let all = list ?? vm.channels
+        guard all.indices.contains(j) else { return }
         vm.focusIndex = j
-        let n = vm.channels.count
+        let n = all.count
         // Keep the focused row one row below the top (whole rows, like the Android list's scroll spec).
         if j < vm.firstRow + 1 { vm.firstRow = max(0, j - 1) }
         if j > vm.firstRow + rows - 2 { vm.firstRow = max(0, min(n - rows, j - rows + 2)) }
-        vm.focused = vm.channels[j]
-        if vm.inPast && !vm.channels[j].hasCatchUp { vm.leavePast() }
+        vm.focused = all[j]
+        if vm.inPast && !all[j].hasCatchUp { vm.leavePast() }
     }
 
     private func ok(_ ch: LiveChannel, _ progs: [GuideProgramme]) {
@@ -200,7 +254,7 @@ struct LiveGuideScreen: View {
         let id = ch.id
         Task {
             try? await Task.sleep(nanoseconds: 700_000_000)
-            if vm.focused?.id == id && !vm.railOpen { vm.preview(ch); vm.previewing = true }
+            if vm.focused?.id == id && !vm.railOpen { vm.preview(ch, ask: false); vm.previewing = true }
         }
     }
 
@@ -213,6 +267,7 @@ struct LiveGuideScreen: View {
 
     private func railKey(_ e: KeyEvent) -> Bool {
         let items = vm.rail ?? []
+        if let m = railMove { return railMoveKey(e, m, items) }
         switch e.key {
         case .up, .down:
             guard e.isDown, !items.isEmpty else { return true }
@@ -233,6 +288,21 @@ struct LiveGuideScreen: View {
         return true
     }
 
+    /// A category being moved in the rail: Up/Down move it among its kind (saved at once), OK drops, Back puts it back.
+    private func railMoveKey(_ e: KeyEvent, _ m: RailMove, _ items: [RailItem]) -> Bool {
+        guard let entry = items.first(where: { $0.entry.key == m.key })?.entry else { railMove = nil; return true }
+        func follow() { railIndex = (vm.rail ?? []).firstIndex { $0.entry.key == m.key } ?? railIndex }
+        switch e.key {
+        case .up, .down:
+            if e.isDown { let d = e.key == .up ? -1 : 1; vm.moveRail(entry, d); railMove?.at += d; follow() }
+        case .select: if !e.isDown && e.repeatCount == 0 { railMove = nil }
+        case .back:
+            if e.isDown { if m.at != m.start { vm.moveRail(entry, m.start - m.at) }; railMove = nil; follow() }
+        default: break
+        }
+        return true
+    }
+
     private func pick(_ entry: RailEntry) {
         vm.select(entry)
         vm.railOpen = false
@@ -241,20 +311,7 @@ struct LiveGuideScreen: View {
 
     // MARK: menus
 
-    private func channelMenu(_ ch: LiveChannel) {
-        let fav = app.userIsFavourite(ch.id)
-        var items: [MenuSpec.Item] = []
-        items.append(.init(label: fav ? S.s("live_menu_fav_remove") : S.s("live_menu_fav_add")) { vm.toggleFavourite(ch); Menus.shared.close() })
-        if app.houseOn { items.append(.init(label: S.s("live_menu_watch_on_house")) { Menus.shared.close(); app.watchOnHouse(ch, vm: vm, state: state) }) }
-        items.append(.init(label: S.s("live_menu_rename")) {
-            Menus.shared.close()
-            Task {
-                if let t = await Remote.shared.editText(ch.name, title: S.s("live_menu_rename_hint")) { vm.rename(ch, t) }
-            }
-        })
-        items.append(.init(label: S.s("live_menu_hide")) { vm.hide(ch); Menus.shared.close() })
-        Menus.shared.show(MenuSpec(title: ch.name, items: items))
-    }
+    private func channelMenu(_ ch: LiveChannel) { menus.channel(ch) }
 
     private func programmeMenu(_ ch: LiveChannel, _ p: GuideProgramme) {
         Menus.shared.show(MenuSpec(title: "\(clockTime(p.start))  \(p.title)", items: [
@@ -263,10 +320,10 @@ struct LiveGuideScreen: View {
     }
 
     private func railMenu(_ entry: RailEntry) {
-        guard case .provider(let c) = entry else { return }
-        Menus.shared.show(MenuSpec(title: c.name, items: [
-            .init(label: S.s("live_menu_hide")) { vm.hideCategory(c); Menus.shared.close() },
-        ]))
+        menus.rail(entry, onMove: { m in railMove = m }, onHide: {
+            railIndex = min(railIndex, max(0, (vm.rail ?? []).count - 1))
+            if vm.rail?.isEmpty ?? true { vm.railOpen = false }
+        })
     }
 }
 
@@ -298,11 +355,11 @@ struct GuideGrid: View {
             .overlay(alignment: .bottom) { Rectangle().fill(Color(argb: 0x33FFFFFF)).frame(height: 1.dp) }
             ZStack(alignment: .topLeading) {
                 VStack(alignment: .leading, spacing: style.gap.dp) {
-                    let list = vm.channels
+                    let list = vm.listShown
                     let from = min(vm.firstRow, max(0, list.count - 1))
                     ForEach(Array(list.enumerated()).dropFirst(from).prefix(rows), id: \.element.id) { i, ch in
                         GuideRow(vm: vm, ch: ch, style: style, windowStart: ws, now: now,
-                                 isFocused: gridFocused && i == vm.focusIndex,
+                                 isFocused: gridFocused && i == vm.focusIndex, moving: vm.rowMove?.id == ch.id || (vm.rowMerge != nil && gridFocused && i == vm.focusIndex),
                                  marked: app.settings.markPlaying && ch.id == vm.previewingId)
                     }
                 }
@@ -327,18 +384,20 @@ struct GuideRow: View {
     let windowStart: Int64
     let now: Int64
     let isFocused: Bool
+    /// Being moved, or the merge's target: drawn gold.
+    var moving = false
     let marked: Bool
     @EnvironmentObject var app: AppModel
     @Environment(\.theme) private var theme
 
     var body: some View {
         let colors = theme.colors
-        let fill = isFocused
-        let fg: Color = fill ? colors.onFocus.color : .white
+        let fill = isFocused || moving
+        let fg: Color = moving ? .black : fill ? colors.onFocus.color : .white
         let titleScale = app.settings.titleSize.scale
         HStack(spacing: 0) {
             HStack(spacing: 0) {
-                Text((marked ? "▶ " : "") + ch.name).font(.inter(style.sp(14) * titleScale, .medium)).foregroundStyle(fg)
+                Text((moving ? "↕ " : marked ? "▶ " : "") + ch.name).font(.inter(style.sp(14) * titleScale, .medium)).foregroundStyle(fg)
                     .lineLimit(style.lines).truncationMode(.tail)
                 if ch.hasCatchUp { CatchUpClock(color: fg).padding(.leading, 6.dp) }
                 Spacer(minLength: 0)
@@ -348,10 +407,9 @@ struct GuideRow: View {
             }
             .padding(.horizontal, 11.dp)
             .frame(width: (style.channelCol - 5).dp, height: style.rowHeight.dp)
-            .background(RoundedRectangle(cornerRadius: 5.dp).fill(fill ? colors.focus.color : colors.cell.color)
+            .background(RoundedRectangle(cornerRadius: 5.dp).fill(moving ? SETTINGS_MOVING : fill ? colors.focus.color : colors.cell.color)
                 .shadow(color: fill ? Color(argb: 0xFFA0BEFF).opacity(0.6) : .clear, radius: 14.dp))
-            .scaleEffect(fill ? 1.03 : 1)
-            .zIndex(1)
+            .appleFocus(fill, radius: 5, lift: .row)
             Spacer().frame(width: 5.dp)
             programmes
         }
@@ -379,7 +437,8 @@ struct GuideRow: View {
                     .lineLimit(style.lines)
                     .padding(.horizontal, 10.dp)
                     .frame(width: max(0, style.dpPerMin * Double(span.lengthMin) - 2).dp, height: style.rowHeight.dp, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 4.dp).fill(focusedNow ? style.focusedProgramme : colors.cellDim.color.opacity(past ? 0.19 : 0.35)))
+                    .background(RoundedRectangle(cornerRadius: 4.dp, style: .continuous).fill(focusedNow ? style.focusedProgramme : colors.cellDim.color.opacity(past ? 0.19 : 0.35)))
+                    .appleFocus(focusedNow, radius: 4, lift: .row, tilts: false)
                     .overlay(RoundedRectangle(cornerRadius: 4.dp).stroke(focusedNow ? Color(argb: 0xCCFFFFFF) : Color.white.opacity(past ? 0.08 : 0.16), lineWidth: 1.dp))
                     .offset(x: (style.dpPerMin * Double(span.offsetMin)).dp)
             }
@@ -420,7 +479,7 @@ struct GuideHero: View {
             let aired = cur.map { $0.stop <= now } ?? false
             let hb = ch.id == vm.previewingId ? badges(player.formats) : []
             VStack(alignment: .leading, spacing: 0) {
-                let logo = ChannelLogo(url: ch.ch.logo, name: ch.name).padding(4.dp)
+                let logo = ChannelLogo(url: ch.logo, name: ch.name).padding(4.dp)
                     .frame(width: 60.dp, height: 43.dp)
                     .background(RoundedRectangle(cornerRadius: 3.dp).fill(Color(argb: 0x33FFFFFF)))
                 if size == .SMALL || (sky && size == .MEDIUM) {
@@ -469,6 +528,7 @@ struct GuideHero: View {
 struct CategoryRail: View {
     @ObservedObject var vm: LiveModel
     let index: Int
+    var movingKey: String? = nil
     @EnvironmentObject var app: AppModel
     @Environment(\.theme) private var theme
 
@@ -488,21 +548,24 @@ struct CategoryRail: View {
             }
             VStack(spacing: 3.dp) {
                 ForEach(Array(items.enumerated()).dropFirst(first).prefix(visible), id: \.element.entry.key) { i, rc in
+                    let moving = rc.entry.key == movingKey
                     let f = i == index
-                    let fg: Color = f ? theme.colors.onFocus.color : .white
+                    let fg: Color = moving ? .black : f ? theme.colors.onFocus.color : .white
                     HStack {
-                        Text(rc.entry.title).font(.inter(14)).foregroundStyle(fg).lineLimit(1)
+                        Text((moving ? "↕ " : "") + rc.entry.title).font(.inter(14)).foregroundStyle(fg).lineLimit(1)
                         Spacer(minLength: 4.dp)
                         Text("\(rc.count)").font(.inter(11)).foregroundStyle(f ? fg : theme.colors.muted.color)
                     }
                     .padding(.horizontal, 11.dp).padding(.vertical, 8.dp)
-                    .background(RoundedRectangle(cornerRadius: 5.dp).fill(f ? theme.colors.focus.color : .clear))
+                    .background(RoundedRectangle(cornerRadius: 5.dp).fill(moving ? SETTINGS_MOVING : f ? theme.colors.focus.color : .clear))
                 }
             }
             Spacer()
         }
         .padding(.horizontal, 20.dp).padding(.vertical, 35.dp)
         .frame(width: 260.dp, height: 540.dp, alignment: .topLeading)
-        .background(theme.colors.panel.color.shadow(.drop(color: .black.opacity(0.5), radius: 30.dp)))
+        .background(ZStack { Rectangle().fill(.ultraThinMaterial); theme.colors.panel.color.opacity(0.78) }
+            .overlay(alignment: .trailing) { Rectangle().fill(.white.opacity(0.12)).frame(width: 1) }
+            .shadow(color: .black.opacity(0.5), radius: 30.dp))
     }
 }

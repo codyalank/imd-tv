@@ -17,7 +17,14 @@ enum SettingsGroup: String, CaseIterable {
 
 /// A page inside a group (the Android screen's page / playlist / server / sourcesOpen / syncOpen states).
 enum SettingsPage: Hashable {
-    enum Sub: Hashable { case appearanceApp, appearanceLive, appearanceVod, dateTime, parental, subtitles, channels }
+    enum Sub: Hashable {
+        case appearanceApp, appearanceLive, appearanceVod, dateTime, parental, subtitles, channels
+        // Channels & categories (ui/settings/ChannelSettings.kt ChannelPage).
+        case channelLogos, channelCleanup, manageChannels, manageCategory(String), mergeOptions, mergePlaylists
+        case categories, languages, yourCategories, categoryCleanup, providerCategories, categoryList(Kind)
+        /// A category's channel order: one of your categories, or Favourites (nil).
+        case channelOrder(String?)
+    }
     case group(SettingsGroup)
     case playlist(String)
     case server(Provider.SourceType)
@@ -26,6 +33,14 @@ enum SettingsPage: Hashable {
     case sync
     case sub(Sub)
     var key: String { "\(self)" }
+    var isManageCategory: Bool { if case .sub(.manageCategory) = self { return true }; return false }
+}
+
+struct SettingsMove {
+    var id: String
+    var step: (Int) -> Void
+    var drop: () -> Void
+    var cancel: () -> Void
 }
 
 /// Settings' own state: which group, which pages are open, the cursor on each page, confirmations, the add-server flows.
@@ -45,6 +60,13 @@ final class SettingsModel: ObservableObject {
     @Published var open: Set<String> = []
     @Published var chosenMaster: FoundSyncBox?
     @Published var setupHint: SyncRole?
+    /// A row picked up to move (hold OK, or OK on a channel order page): Up/Down step it, OK drops, Back cancels.
+    @Published var move: SettingsMove?
+    /// Manage channels › Select channels: the category in select mode and the ticked channels.
+    @Published var selecting: String?
+    @Published var ticked: Set<String> = []
+    /// A merged channel's first OK, waiting to see if a second comes (Manage channels' double OK views its channels).
+    var tap: (id: String, task: Task<Void, Never>)?
     var flows: [Provider.SourceType: ServerAddFlow] = [:]
     let epgPhone = PhoneFormHost()
     private var started = false
@@ -70,7 +92,7 @@ final class SettingsModel: ObservableObject {
         Task { try? await Task.sleep(nanoseconds: 3_000_000_000); if notice == s { notice = nil } }
     }
 
-    func push(_ p: SettingsPage) { confirm = []; stack.append(p) }
+    func push(_ p: SettingsPage) { confirm = []; move = nil; stack.append(p) }
 
     /// Leaves the page on top; false on a group's own page.
     func pop() -> Bool {
@@ -82,6 +104,7 @@ final class SettingsModel: ObservableObject {
 
     func leave(_ p: SettingsPage) {
         confirm = []
+        move = nil; selecting = nil; ticked = []
         switch p {
         case .server(let t): if let f = flows[t], !(f.step.map { if case .adding = $0 { return true }; return false } ?? false) { f.cancel() }
         case .epgSourcesOf: epgPhone.stop(); open.remove("epg.phone")
@@ -132,7 +155,8 @@ private struct SettingsContent: View {
                             .foregroundStyle(f ? Color.black : g == m.group ? .white : theme.colors.muted.color)
                             .padding(.horizontal, 14.dp).padding(.vertical, 9.dp)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(RoundedRectangle(cornerRadius: 8.dp).fill(f ? Color.white : g == m.group ? Color(argb: 0x1FFFFFFF) : .clear))
+                            .background(RoundedRectangle(cornerRadius: 8.dp, style: .continuous).fill(f ? Color.white : g == m.group ? Color(argb: 0x1FFFFFFF) : .clear))
+                            .appleFocus(f, radius: 8, lift: .row, tilts: false)
                     }
                 }
                 .frame(width: 260.dp)
@@ -145,7 +169,7 @@ private struct SettingsContent: View {
                         }
                         Text(b.title(page)).font(.inter(20)).foregroundStyle(.white).padding(.top, 6.dp).padding(.bottom, 18.dp)
                     }
-                    ForEach(rows[first...]) { r in
+                    ForEach(rows[first..<min(rows.count, first + 40)]) { r in
                         SettingRowView(row: r, focused: m.inRows && r.id == focusedId)
                     }
                 }
@@ -208,6 +232,14 @@ private struct SettingsContent: View {
         if n == 0 { m.scroll[page.key] = 0 }
     }
 
+    /// After a move step: the moved row stays on screen.
+    private func keepInView(_ page: SettingsPage) {
+        let rows = SettingsBuilder(app: app, m: m, state: state, live: live, guide: guide, sync: sync).rows(page)
+        guard let i = rows.firstIndex(where: { $0.id == m.focus[page.key] }) else { return }
+        m.scroll[page.key] = firstShown(rows, i, page)
+        if let f = rows.indices.filter({ rows[$0].focusable }).firstIndex(of: i) { m.lastIndex[page.key] = f }
+    }
+
     /// Keys: the rows are built again here (the handler outlives the render it was registered in).
     private func key(_ e: KeyEvent) -> Bool {
         let page = m.page
@@ -227,6 +259,16 @@ private struct SettingsContent: View {
         }
         let fi = focusIndex(rows, page)
         let row = fi.map { rows[$0] }
+        if let mv = m.move {
+            switch e.key {
+            case .up, .down: if e.isDown { mv.step(e.key == .up ? -1 : 1); m.focus[page.key] = mv.id; keepInView(page) }
+            case .select: if !e.isDown && e.repeatCount == 0 { m.move = nil; mv.drop() }
+            case .back: if e.isDown { m.move = nil; mv.cancel() }
+            case .left, .right: break
+            default: return false
+            }
+            return true
+        }
         switch e.key {
         case .up: if e.isDown { move(rows, page, -1) }
         case .down: if e.isDown { move(rows, page, 1) }
@@ -234,9 +276,13 @@ private struct SettingsContent: View {
             if e.isDown { if let s = row?.step { s(-1) } else if e.repeatCount == 0 { m.inRows = false } }
         case .right: if e.isDown, let s = row?.step { s(1) }
         case .select:
-            if !e.isDown, let row, row.enabled, !row.busy || row.toggle != nil { row.ok?() }
+            if e.isLongOk, let row, let long = row.longOk { long(); return true }
+            if !e.isDown, let row, row.enabled, !row.busy || row.toggle != nil, row.longOk == nil || e.repeatCount == 0 { row.ok?() }
         case .back:
-            if e.isDown { if !m.pop() { m.inRows = false } }
+            if e.isDown {
+                if m.selecting != nil, page.isManageCategory { m.selecting = nil; m.ticked = []; return true }
+                if !m.pop() { m.inRows = false }
+            }
         default: return false
         }
         return true

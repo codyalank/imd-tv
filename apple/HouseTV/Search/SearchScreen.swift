@@ -272,7 +272,7 @@ private struct ChannelTile: View {
     var body: some View {
         let f = focused
         VStack(alignment: .leading, spacing: 0) {
-            ChannelLogo(url: ch.ch.logo, name: ch.name)
+            ChannelLogo(url: ch.logo, name: ch.name)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(6.dp)
                 .frame(width: 152.dp, height: 72.dp)
@@ -285,7 +285,8 @@ private struct ChannelTile: View {
         }
         .padding(8.dp)
         .frame(width: 168.dp, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 10.dp).fill(f ? Color.white : Color(argb: 0x1FFFFFFF)))
+        .background(RoundedRectangle(cornerRadius: 10.dp, style: .continuous).fill(f ? Color.white : Color(argb: 0x1FFFFFFF)))
+        .appleFocus(f, radius: 10, lift: .tile)
         .overlay(RoundedRectangle(cornerRadius: 10.dp).strokeBorder(f ? Color.white : .clear, lineWidth: 2.dp))
     }
 }
@@ -313,7 +314,8 @@ private struct ProgrammeTile: View {
         }
         .padding(10.dp)
         .frame(width: 240.dp, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 10.dp).fill(f ? Color.white : Color(argb: 0x1FFFFFFF)))
+        .background(RoundedRectangle(cornerRadius: 10.dp, style: .continuous).fill(f ? Color.white : Color(argb: 0x1FFFFFFF)))
+        .appleFocus(f, radius: 10, lift: .tile)
         .overlay(RoundedRectangle(cornerRadius: 10.dp).strokeBorder(f ? Color.white : .clear, lineWidth: 2.dp))
     }
 }

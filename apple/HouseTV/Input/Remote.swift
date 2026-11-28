@@ -139,6 +139,7 @@ final class KeyView: UIView, UITextFieldDelegate {
     private var passedThrough = Set<UIPress.PressType>()
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        MainActor.assumeIsolated { Tilt.shared.release() }
         var unhandled = Set<UIPress>()
         for p in presses {
             guard let k = key(p) else { unhandled.insert(p); continue }
@@ -206,7 +207,13 @@ final class KeyView: UIView, UITextFieldDelegate {
                 } else {
                     while panSteps.y != sy { let d = sy > panSteps.y ? 1 : -1; panSteps.y += d; tap(d > 0 ? .down : .up) }
                 }
+                // Parallax: the travel left inside this step tilts the focused tile toward where the thumb is going;
+                // when focus hops, the remainder drops back near 0, as the tvOS focus engine's tilt does.
+                Tilt.shared.set(Double((t.x - CGFloat(panSteps.x) * step) / step),
+                                Double((t.y - CGFloat(panSteps.y) * step) / step))
             }
+        case .ended, .cancelled, .failed:
+            MainActor.assumeIsolated { Tilt.shared.release() }
         default: break
         }
     }

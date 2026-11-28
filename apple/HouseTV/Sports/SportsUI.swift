@@ -82,7 +82,8 @@ struct HubPill: View {
             .foregroundStyle(focused ? Color.black : selected ? .white : theme.colors.muted.color)
             .frame(maxWidth: fill ? .infinity : nil, alignment: .leading)
             .padding(.horizontal, (small ? 10 : 14).dp).padding(.vertical, (small ? 4 : 6).dp)
-            .background(RoundedRectangle(cornerRadius: 15.dp).fill(focused ? Color.white : selected ? Color(argb: 0x33FFFFFF) : Color(argb: 0x14FFFFFF)))
+            .background(RoundedRectangle(cornerRadius: 15.dp, style: .continuous).fill(focused ? Color.white : selected ? Color(argb: 0x33FFFFFF) : Color(argb: 0x14FFFFFF)))
+            .appleFocus(focused, radius: 15, lift: .tile)
     }
 }
 
@@ -130,7 +131,8 @@ struct HubSwitchRow: View {
             HubToggle(on: on, focused: focused)
         }
         .padding(.horizontal, 18.dp).padding(.vertical, 12.dp)
-        .background(RoundedRectangle(cornerRadius: 10.dp).fill(focused ? Color.white : Color(argb: 0x14FFFFFF)))
+        .background(RoundedRectangle(cornerRadius: 10.dp, style: .continuous).fill(focused ? Color.white : Color(argb: 0x14FFFFFF)))
+        .appleFocus(focused, radius: 10, lift: .tile)
         .opacity(enabled ? 1 : 0.4)
     }
 }
@@ -169,7 +171,8 @@ struct GameCard: View {
         }
         .padding(.horizontal, 9.dp)
         .frame(width: width, height: 56.dp)
-        .background(RoundedRectangle(cornerRadius: 10.dp).fill(focused ? Color.white : colors.cell.color))
+        .background(RoundedRectangle(cornerRadius: 10.dp, style: .continuous).fill(focused ? Color.white : colors.cell.color))
+        .appleFocus(focused, radius: 10, lift: .tile)
     }
 }
 

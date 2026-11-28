@@ -49,7 +49,8 @@ struct TopNav: View {
                 }
                 .foregroundStyle(fg)
                 .padding(.horizontal, 13.dp).padding(.vertical, 5.dp)
-                .background(RoundedRectangle(cornerRadius: 15.dp).fill(f ? Color.white : t == selected ? Color(argb: 0x1FFFFFFF) : .clear))
+                .background(RoundedRectangle(cornerRadius: 15.dp, style: .continuous).fill(f ? Color.white : t == selected ? Color(argb: 0x1FFFFFFF) : .clear))
+                .appleFocus(f, radius: 15, lift: .tile)
             }
             if showClock || showDate { NavClock(showClock: showClock, showDate: showDate).padding(.leading, 14.dp) }
         }
@@ -74,7 +75,7 @@ struct InfoBar: View {
     var body: some View {
         Text(text).font(.inter(14)).foregroundStyle(.white)
             .padding(.horizontal, 20.dp).padding(.vertical, 9.dp)
-            .background(RoundedRectangle(cornerRadius: 20.dp).fill(Color(argb: 0xCC1A1C24)))
+            .glassPanel(radius: 20, tint: Color(argb: 0x991A1C24))
     }
 }
 

@@ -206,7 +206,8 @@ struct WatchCard: View {
                 .foregroundStyle(focused ? theme.colors.onFocus.color : .white).fixedSize()
         }
         .padding(.horizontal, 14.dp).padding(.vertical, 6.dp)
-        .background(RoundedRectangle(cornerRadius: 15.dp).fill(focused ? Color.white : theme.colors.cell.color))
+        .background(RoundedRectangle(cornerRadius: 15.dp, style: .continuous).fill(focused ? Color.white : theme.colors.cell.color))
+        .appleFocus(focused, radius: 15, lift: .tile)
     }
 }
 

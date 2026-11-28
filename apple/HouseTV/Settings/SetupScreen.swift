@@ -145,6 +145,7 @@ struct SetupScreen: View {
             .padding(.vertical, 6.dp).padding(.horizontal, 16.dp)
             .frame(maxWidth: wide ? .infinity : nil)
             .background(Capsule().fill(focused ? Color.white : Color(argb: 0x33FFFFFF)))
+            .appleFocus(focused, radius: 16, lift: .tile)
     }
 
     // MARK: start / phone form

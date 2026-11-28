@@ -321,7 +321,8 @@ struct VodRail: View {
                         else if let n = en.count { Text("\(n)").font(.inter(11)).foregroundStyle(f ? fg : theme.colors.muted.color) }
                     }
                     .padding(.leading, (en.nested ? 25 : 11).dp).padding(.trailing, 11.dp).padding(.vertical, 8.dp)
-                    .background(RoundedRectangle(cornerRadius: 5.dp).fill(f ? Color.white : .clear))
+                    .background(RoundedRectangle(cornerRadius: 5.dp, style: .continuous).fill(f ? Color.white : .clear))
+                    .appleFocus(f, radius: 5, lift: .row, tilts: false)
                 }
             }
             Spacer()

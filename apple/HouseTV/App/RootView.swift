@@ -12,6 +12,17 @@ struct RootView: View {
         Theme(id: app.settings.theme, colors: colorsOf(app.settings.theme, app.settings.themeColour, dark: app.settings.themeDark))
     }
 
+    /// One key per page, so changing page swaps the view with the tvOS settle-in.
+    private var pageKey: String { String(describing: state.top) }
+    /// Pages showing the shared video view (guide preview, player, sports preview) cut instead: during a crossfade two
+    /// copies would fight over the one player layer.
+    private var animatesPage: Bool {
+        switch state.top {
+        case .live, .player, .sports, .sportsMatch, .loading: false
+        default: true
+        }
+    }
+
     private var tabs: [Tab] { visibleTabs(sportsOn: app.settings.sportsTab, houseOn: app.houseOn) }
 
     var body: some View {
@@ -19,10 +30,13 @@ struct RootView: View {
             Color.black.ignoresSafeArea()
             KeySurface().ignoresSafeArea()
             screen
+                .id(pageKey)
+                .applePage()
                 .frame(width: 960.dp, height: 540.dp)
                 .clipped()
                 .allowsHitTesting(false)
-            MenuLayer().allowsHitTesting(false)
+                .animation(animatesPage ? AppleFX.page : nil, value: pageKey)
+            MenuLayer().allowsHitTesting(false).animation(AppleFX.page, value: menus.stack.count)
             if state.exitHint {
                 InfoBar(text: S.s("live_exit_hint", "↩")).frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 40.dp)
             }

@@ -212,7 +212,8 @@ struct SportsTeamsPage: View {
         }
         .padding(.horizontal, 8.dp)
         .frame(height: vm.teamRowH.dp)
-        .background(RoundedRectangle(cornerRadius: 10.dp).fill(f ? Color.white : colors.cell.color))
+        .background(RoundedRectangle(cornerRadius: 10.dp, style: .continuous).fill(f ? Color.white : colors.cell.color))
+        .appleFocus(f, radius: 10, lift: .tile)
     }
 }
 
@@ -244,7 +245,8 @@ struct SportsLeaguesPage: View {
                                 }
                                 .padding(.horizontal, 12.dp)
                                 .frame(maxWidth: .infinity).frame(height: SportsVM.leagueRowH.dp)
-                                .background(RoundedRectangle(cornerRadius: 10.dp).fill(f ? Color.white : colors.cell.color))
+                                .background(RoundedRectangle(cornerRadius: 10.dp, style: .continuous).fill(f ? Color.white : colors.cell.color))
+                                .appleFocus(f, radius: 10, lift: .tile)
                             }
                             if row.count == 1 { Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
                         }
@@ -375,7 +377,8 @@ struct TableLine: View {
         }
         .padding(.trailing, 10.dp)
         .frame(height: (header ? 22 : 26).dp)
-        .background(RoundedRectangle(cornerRadius: 8.dp).fill(focused ? Color.white : header ? Color.clear : Color(argb: 0x0DFFFFFF)))
+        .background(RoundedRectangle(cornerRadius: 8.dp, style: .continuous).fill(focused ? Color.white : header ? Color.clear : Color(argb: 0x0DFFFFFF)))
+        .appleFocus(focused, radius: 8, lift: .row, tilts: false)
     }
 }
 

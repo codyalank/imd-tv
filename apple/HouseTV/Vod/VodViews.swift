@@ -31,8 +31,8 @@ struct VodPoster: View {
             .frame(width: w.dp, height: height.dp)
             .clipShape(RoundedRectangle(cornerRadius: 6.dp))
             .padding(3.dp)
-            .overlay(RoundedRectangle(cornerRadius: 8.dp).strokeBorder(focused ? Color.white : .clear, lineWidth: 2.dp))
-            .scaleEffect(focused ? 1.06 : 1)
+            .overlay(RoundedRectangle(cornerRadius: 8.dp, style: .continuous).strokeBorder(focused ? Color.white.opacity(0.9) : .clear, lineWidth: 1.5.dp))
+            .appleFocus(focused, radius: 8, lift: .poster)
             if caption, let item {
                 Text(item.name).font(.inter(12 * scale)).foregroundStyle(.white).lineLimit(2).padding(.leading, 3.dp).padding(.top, 6.dp)
             }
@@ -125,8 +125,8 @@ struct VodButton: View {
     var body: some View {
         Text(text).font(.inter(12, .semibold)).foregroundStyle(focused ? .black : .white).lineLimit(1).fixedSize()
             .padding(.horizontal, 16.dp).padding(.vertical, 8.dp)
-            .background(RoundedRectangle(cornerRadius: 6.dp).fill(focused ? Color.white : Color(argb: 0x1FFFFFFF)))
-            .scaleEffect(focused ? 1.05 : 1)
+            .background(RoundedRectangle(cornerRadius: 6.dp, style: .continuous).fill(focused ? Color.white : Color(argb: 0x1FFFFFFF)))
+            .appleFocus(focused, radius: 6, lift: .tile)
     }
 }
 

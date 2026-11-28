@@ -604,7 +604,8 @@ struct SportsGamesPage: View {
             if let line {
                 Text(line).font(.inter(11)).lineLimit(1).foregroundStyle(f ? Color.black : .white)
                     .padding(.horizontal, 10.dp).padding(.vertical, 5.dp)
-                    .background(RoundedRectangle(cornerRadius: 10.dp).fill(f ? Color.white : Color(argb: 0x59000000)))
+                    .background(RoundedRectangle(cornerRadius: 10.dp, style: .continuous).fill(f ? Color.white : Color(argb: 0x59000000)))
+                    .appleFocus(f, radius: 10, lift: .tile)
                     .padding(8.dp)
             } else if f {
                 RoundedRectangle(cornerRadius: 16.dp).stroke(Color.white, lineWidth: 2.dp)
@@ -735,7 +736,8 @@ struct HeroCard: View {
                 HStack(spacing: 0) {
                     Text(S.s("sports_stats")).font(.inter(12, .medium)).foregroundStyle(focused ? Color.black : colors.muted.color)
                         .padding(.horizontal, 14.dp).padding(.vertical, 6.dp)
-                        .background(RoundedRectangle(cornerRadius: 15.dp).fill(focused ? Color.white : Color(argb: 0x14FFFFFF)))
+                        .background(RoundedRectangle(cornerRadius: 15.dp, style: .continuous).fill(focused ? Color.white : Color(argb: 0x14FFFFFF)))
+                        .appleFocus(focused, radius: 15, lift: .tile)
                     if let tv {
                         Text("  " + S.s("sports_on_channel", tv.ch.name) + (tv.liveAt(nowMs()) ? "" : " · " + clockTime(tv.p.start)))
                             .font(.inter(11)).foregroundStyle(colors.muted.color).lineLimit(1)
