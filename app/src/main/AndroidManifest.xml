@@ -51,7 +51,10 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:screenOrientation="landscape">
+            android:screenOrientation="landscape"
+            android:launchMode="singleTask">
+            <!-- singleTask (House TV): a launch while running reaches onNewIntent, so ADB "house" extra and room
+                 provisioning work without restarting the app. -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
