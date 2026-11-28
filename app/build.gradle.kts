@@ -21,13 +21,19 @@ android {
         targetSdk = 35
         versionCode = 17
         versionName = "0.9.1"
+        // House TV: OTA from the House Channel relay compares versionCode, so it must keep rising (see house.properties).
+        val houseBuild = Properties().apply { rootProject.file("house.properties").inputStream().use(::load) }
+            .getProperty("build").toInt()
+        versionCode = versionCode!! * 100 + houseBuild
+        versionName = "$versionName+house.$houseBuild"
     }
 
     // Release key, kept outside the repo: ~/.config/iptv-tv/keystore.properties (storeFile, storePassword, keyAlias,
     // keyPassword), or the file named by the IPTV_KEYSTORE_PROPERTIES environment variable. Without it, release builds
     // are signed with the debug key so anyone can build; those can't update an install signed with the release key.
+    // House TV: its own key (~/.config/housetv/keystore.properties), so it never collides with upstream IMD TV's.
     val keystoreProps = File(System.getenv("IPTV_KEYSTORE_PROPERTIES")
-        ?: "${System.getProperty("user.home")}/.config/iptv-tv/keystore.properties")
+        ?: "${System.getProperty("user.home")}/.config/housetv/keystore.properties")
     val releaseKey = if (keystoreProps.isFile) Properties().apply { keystoreProps.inputStream().use(::load) } else null
     signingConfigs {
         if (releaseKey != null) create("release") {

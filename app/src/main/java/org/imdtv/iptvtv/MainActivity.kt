@@ -251,6 +251,9 @@ class MainActivity : ComponentActivity() {
                     androidx.compose.runtime.LaunchedEffect(live) { live.openCatchUp.collect { app.playFullScreen(it, live = false) } }
                     androidx.compose.runtime.LaunchedEffect(live) { live.multiWatch.collect(app::addToMulti) }
                     androidx.compose.runtime.LaunchedEffect(live) { live.houseSent.collect { app.openHouse() } }
+                    androidx.compose.runtime.LaunchedEffect(vod) { vod.houseSent.collect {
+                        while (app.stack.value.last() is Screen.Player && app.back()) Unit // a playing movie closes first
+                        app.openHouse() } }
                     app.resumeLive = { live.focused.value?.let(live::preview) }
                     val full: (org.imdtv.iptvtv.data.db.ChannelEntity) -> Unit = { ch ->
                         if (!app.takeMultiPick(ch)) {
@@ -307,7 +310,8 @@ class MainActivity : ComponentActivity() {
                             settings.playerClock == org.imdtv.iptvtv.data.settings.PlayerClock.LIVE && top.live, aspect = settings.videoAspect,
                             // Plus, Retro and Gamestation show their categories with the guide already.
                             onCategories = { if (themeId == ThemeId.CELESTIAL_GLASS || themeId == ThemeId.LIQUID_GLASS || themeId == ThemeId.XCUBE_180) live.openRail = true; app.back() },
-                            onSettings = { app.openSettings(org.imdtv.iptvtv.ui.settings.SettingsGroup.PLAYLISTS) }) }
+                            onSettings = { app.openSettings(org.imdtv.iptvtv.ui.settings.SettingsGroup.PLAYLISTS) },
+                            onPlayEverywhere = if (!top.live && top.recordingId == null && vod.houseOn) vod::playEverywhereNow else null) }
                     }
                     }
                     // Xcube 180: Live, Movies, Series and Settings are blades inside one frame (spec §6A.7).

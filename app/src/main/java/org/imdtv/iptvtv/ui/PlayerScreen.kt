@@ -56,7 +56,8 @@ private val OK = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
 /** Full-screen playback. Live ([liveVm] set) adds the info overlay (OK opens, Back closes, 5s auto-hide) and Up/Down (or Left/Right) zapping. */
 @Composable
 fun PlayerScreen(player: PlayerManager, title: String, liveVm: LiveViewModel? = null, onGuide: () -> Unit = {}, showClock: Boolean = false,
-                 aspect: VideoAspect = VideoAspect.AUTO, onCategories: () -> Unit = onGuide, onSettings: () -> Unit = {}) {
+                 aspect: VideoAspect = VideoAspect.AUTO, onCategories: () -> Unit = onGuide, onSettings: () -> Unit = {},
+                 onPlayEverywhere: (() -> Unit)? = null) {
     val live = liveVm != null
     val context = androidx.compose.ui.platform.LocalContext.current
     val zapLeftRight = liveVm?.settings?.collectAsState()?.value?.zapLeftRight == true
@@ -92,6 +93,7 @@ fun PlayerScreen(player: PlayerManager, title: String, liveVm: LiveViewModel? = 
             factory = { ctx -> PlayerView(ctx).also {
                 it.useController = !live
                 if (!live) { insetControls(it); it.setShowSubtitleButton(true); keepFocusWhenControlsHide(it) } // shown beside the cog only when the file has subtitles
+                if (!live && onPlayEverywhere != null) addPlayEverywhere(it, onPlayEverywhere)
                 player.attach(it)
                 if (live) it.isFocusable = false else it.requestFocus()
             } },
@@ -194,6 +196,26 @@ private fun PlayerClock(modifier: Modifier) {
     }
     Text(clockTime(now), fontSize = 14.sp, color = Color.White,
         modifier = modifier.background(Color(0x99000000), RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 4.dp))
+}
+
+/** House TV: a "Play everywhere" button beside the cog in the movie controls; the House Channel relay takes over from here. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+private fun addPlayEverywhere(view: PlayerView, onClick: () -> Unit) {
+    val bar = view.findViewById<android.view.ViewGroup>(androidx.media3.ui.R.id.exo_basic_controls) ?: return
+    val d = view.resources.displayMetrics.density
+    bar.addView(android.widget.TextView(view.context).apply {
+        text = "⌂ Play everywhere"
+        setTextColor(android.graphics.Color.WHITE)
+        textSize = 14f
+        isFocusable = true; isClickable = true
+        setPadding((12 * d).toInt(), (8 * d).toInt(), (12 * d).toInt(), (8 * d).toInt())
+        background = android.graphics.drawable.StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_focused), android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 18 * d; setColor(0x55FFFFFF) })
+            addState(intArrayOf(), android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+        }
+        setOnClickListener { onClick() }
+    }, 0)
 }
 
 /** Moves the controller's bottom bar (cog, time) and time bar into the TV-safe area; the dark backdrop stays full-screen. */

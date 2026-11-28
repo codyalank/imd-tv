@@ -36,7 +36,13 @@ private const val LATER_MS = 24 * 60 * 60 * 1000L
 @Serializable private data class GhAsset(val name: String, @SerialName("browser_download_url") val url: String)
 @Serializable private data class GhRelease(@SerialName("tag_name") val tag: String, val body: String? = null, val assets: List<GhAsset> = emptyList())
 
-data class Update(val version: String, val apkUrl: String)
+/** [sha256]: the House Channel relay's manifest checksum (null for GitHub releases); a mismatch refuses the install. */
+data class Update(val version: String, val apkUrl: String, val sha256: String? = null)
+
+/** House TV: the relay's manifest (GET <relay>/api/update/housetv), as House Channel's own app gets its updates. */
+@Serializable private data class RelayManifest(@SerialName("version_code") val code: Long, @SerialName("version_name") val name: String,
+                                               val sha256: String, val size: Long, val url: String)
+const val RELAY_PLATFORM = "housetv"
 
 /** True when release tag [tag] ("v0.2.0") is a newer version than [current] ("0.1.0"). */
 fun isNewer(tag: String, current: String): Boolean {
@@ -53,7 +59,9 @@ fun isNewer(tag: String, current: String): Boolean {
  * One-click updates from GitHub Releases: the latest release's imd-tv.apk goes to Android's installer, which asks
  * the user to confirm (and, the first time, to allow installs from IMD TV). Releases must keep the same signing key.
  */
-class Updater(private val context: Context, private val http: OkHttpClient, private val json: Json, private val prefs: DataStore<Preferences>) {
+class Updater(private val context: Context, private val http: OkHttpClient, private val json: Json, private val prefs: DataStore<Preferences>,
+              /** House TV: the House Channel relay to update from (null = none set: GitHub releases). */
+              private val relay: () -> String? = { null }) {
     val available = MutableStateFlow<Update?>(null)
     /** The update prompt is open. Opens by itself once per version; About › Version opens it any time. */
     val prompt = MutableStateFlow(false)
@@ -94,6 +102,7 @@ class Updater(private val context: Context, private val http: OkHttpClient, priv
     /** Asks GitHub for the latest release; [manual] ignores the 1-hour spacing and "Later". Returns false on failure. */
     suspend fun check(manual: Boolean = false): Boolean = withContext(Dispatchers.IO) {
         if (!manual && System.currentTimeMillis() - lastCheck < CHECK_EVERY_MS) return@withContext true
+        relay()?.let { base -> return@withContext checkRelay(base.trimEnd('/'), manual) }
         val release = try {
             release("latest")
         } catch (e: Exception) {
@@ -108,6 +117,26 @@ class Updater(private val context: Context, private val http: OkHttpClient, priv
         available.value = u
         if (u != null && (manual || System.currentTimeMillis() >= (prefs.data.first()[laterUntil] ?: 0L))) prompt.value = true
         true
+    }
+
+    /** House TV: the relay publishes builds like House Channel's own app (scripts/publish-house.sh); newer = higher versionCode. */
+    private suspend fun checkRelay(base: String, manual: Boolean): Boolean {
+        val m = try {
+            http.newCall(Request.Builder().url("$base/api/update/$RELAY_PLATFORM").build()).execute().use { r ->
+                if (r.code == 404) null // nothing published yet
+                else if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+                else json.decodeFromString<RelayManifest>(r.body!!.string())
+            }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.i("Updater", "Relay update check failed: $e")
+            return false
+        }
+        lastCheck = System.currentTimeMillis()
+        val u = if (m != null && m.code > BuildConfig.VERSION_CODE) Update(m.name, base + m.url, m.sha256.lowercase()) else null
+        available.value = u
+        if (u != null && (manual || System.currentTimeMillis() >= (prefs.data.first()[laterUntil] ?: 0L))) prompt.value = true
+        return true
     }
 
     /** "Later" (or Back): the prompt stays closed for a day, then opens again on the next check. */
@@ -133,6 +162,13 @@ class Updater(private val context: Context, private val http: OkHttpClient, priv
                         if (total > 0) progress.value = context.getString(R.string.set_b_downloading_pct, (done * 100 / total).toInt())
                     }
                 } }
+            }
+            u.sha256?.let { want ->
+                val got = java.security.MessageDigest.getInstance("SHA-256").let { d ->
+                    file.inputStream().use { i -> val b = ByteArray(64 * 1024); var n: Int; while (i.read(b).also { n = it } >= 0) d.update(b, 0, n) }
+                    d.digest().joinToString("") { "%02x".format(it) }
+                }
+                if (got != want) throw IOException("checksum mismatch: the download is damaged")
             }
             progress.value = context.getString(R.string.set_b_installing)
             val installer = context.packageManager.packageInstaller

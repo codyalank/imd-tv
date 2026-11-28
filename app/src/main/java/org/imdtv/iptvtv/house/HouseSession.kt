@@ -631,6 +631,21 @@ class HouseSession(private val context: Context, val prefs: HousePrefs) {
         }
     }
 
+    /** "Play everywhere": [url] (a direct link, login filled in) as the house movie from [positionS]. null = ok, else why not. */
+    suspend fun sendMovieToHouse(url: String, type: String, id: String?, title: String, positionS: Double): String? {
+        val c = client ?: (prefs.serverOverride ?: Discovery.find(context))?.let { RelayClient(it, http) }
+            ?: return "no relay set (House settings › server)"
+        return try {
+            c.playUrl(url, type, id, title, positionS); null
+        } catch (e: RelayError) {
+            Log.e(TAG, "play everywhere failed: ${e.code}: ${e.message}")
+            e.message ?: e.code
+        } catch (e: ProtocolException) {
+            Log.e(TAG, "play everywhere: bad reply", e)
+            e.message
+        }
+    }
+
     fun rename(name: String) {
         prefs.roomName = name
         command("rename") { c -> c.patchRoom(prefs.roomId, name = name) }

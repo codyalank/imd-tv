@@ -508,6 +508,9 @@ class PlayerManager(private val context: Context) {
         reload(r.url, r.userAgent, r.login, r.vod, r.drm, r.positionMs)
     }
 
+    /** House TV "Play everywhere": the playing link with its login filled in, and where it is (ms); null when idle. */
+    fun currentStream(): Pair<String, Long>? = url?.let { org.imdtv.iptvtv.data.security.withLogin(it, login) to player.currentPosition }
+
     /** Called before every stop (Back, the app leaving the screen, a tab change) while the stream is still loaded. */
     var beforeStop: () -> Unit = {}
 

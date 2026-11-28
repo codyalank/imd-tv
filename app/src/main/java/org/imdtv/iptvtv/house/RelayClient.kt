@@ -113,6 +113,12 @@ class RelayClient(baseUrl: String, val http: OkHttpClient) {
         post("/api/switch", JSONObject().put("url", url).put("name", name))
     }
 
+    /** A movie/episode this app picked, played on the house the relay's movie way (paced, pause/seek, picture per room). */
+    suspend fun playUrl(url: String, type: String, id: String?, title: String, positionS: Double) {
+        post("/api/vod/play_url", JSONObject().put("url", url).put("type", type).put("title", title).put("position_s", positionS)
+            .apply { id?.let { put("id", it) } })
+    }
+
     /** Turn the house channel off for every room. */
     suspend fun stopHouse() {
         post("/api/stop", JSONObject())
