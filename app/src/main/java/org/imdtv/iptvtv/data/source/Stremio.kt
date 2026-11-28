@@ -191,7 +191,15 @@ class StremioSource(private val authKey: String, private val skip: Set<String>, 
     private suspend fun addons() = addonCache ?: auth.addons(authKey).also { addonCache = it }
     private suspend fun catalogs(kind: Kind) = addons().flatMap { a -> a.catalogs.filter { it.kind == kind && it.key !in skip }.map { a to it } }
 
-    private suspend fun get(url: String) = http.json(json, Request.Builder().url(url).header("Accept", "application/json").build())
+    // An add-on host may rate-limit catalog pages (AIOStreams: 429 per IP); wait and retry instead of losing the catalog.
+    private suspend fun get(url: String): JsonElement {
+        var wait = 1_500L
+        repeat(6) {
+            try { return http.json(json, Request.Builder().url(url).header("Accept", "application/json").build()) }
+            catch (e: StremioException) { if (e.code != 429) throw e; kotlinx.coroutines.delay(wait); wait = minOf(wait * 2, 10_000L) }
+        }
+        return http.json(json, Request.Builder().url(url).header("Accept", "application/json").build())
+    }
 
     /** Every page of a catalog, up to [MAX] titles (Cinemeta's Popular never ends). */
     private suspend fun items(a: StremioAddon, c: StremioCatalog, fetched: (Int, Int?) -> Unit = { _, _ -> }): List<JsonElement> {

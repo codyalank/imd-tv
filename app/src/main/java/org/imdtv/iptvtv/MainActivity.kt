@@ -354,7 +354,10 @@ class MainActivity : ComponentActivity() {
         if (i == null) return
         val provisioned = (application as IptvApp).container.housePrefs.provision(
             i.getStringExtra("room_id"), i.getStringExtra("room_name"), i.getStringExtra("server"))
-        if (provisioned || i.getBooleanExtra("house", false)) {
+        val wantHouse = i.getBooleanExtra("house", false)
+        // Once per intent: an activity re-created later (playlist added, language) gets the same intent back.
+        listOf("room_id", "room_name", "server", "house").forEach(i::removeExtra)
+        if (provisioned || wantHouse) {
             app.houseRequested = true
             if (app.stack.value != listOf(Screen.Loading)) app.openHouse()
         }
