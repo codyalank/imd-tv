@@ -13,6 +13,7 @@ final class AppModel: ObservableObject {
 
     let store: CatalogueStore?
     let user = UserStore()
+    let guide = AppGuide()
     let defaults = UserDefaults.standard
     @Published private(set) var settings = AppSettings()
 
@@ -66,6 +67,7 @@ final class AppModel: ObservableObject {
         providers.removeAll { $0.id == p.id }
         Keychain.delete(p.id)
         do { try store?.removeProvider(p.id) } catch { NSLog("HouseTV: remove provider: %@", "\(error)") }
+        guide.remove(p.id)
         if currentId == p.id { currentId = providers.first?.id }
         save()
         revision += 1
@@ -82,6 +84,8 @@ final class AppModel: ObservableObject {
             let info = try await store.syncLive(provider: p.id, from: source)
             NSLog("HouseTV: synced %@: %d channels, %d skipped", p.name, info.channels, info.skipped)
             lastError = nil
+            revision += 1
+            await refreshGuide(p, source: source, force: true)
         } catch {
             NSLog("HouseTV: sync %@ failed: %@", p.name, "\(error)")
             lastError = "\(p.name): \(error.localizedDescription)"
@@ -93,10 +97,17 @@ final class AppModel: ObservableObject {
         for p in providers {
             let last = try? store?.lastSync(provider: p.id)
             if last == nil || Date().timeIntervalSince(last!.at) > 12 * 3600 { await sync(p) }
+            else if let secret = secret(p), let source = try? makeSource(p, secret) { await refreshGuide(p, source: source, force: false) }
         }
     }
 
     func login(for p: Provider) -> Login? { secret(p)?.login }
+
+    private func refreshGuide(_ p: Provider, source: PlaylistSource, force: Bool) async {
+        let channels = (try? store?.channels(provider: p.id, category: nil)) ?? []
+        guard !channels.isEmpty else { return }
+        await guide.refresh(p, epgUrls: source.epgUrls(), login: secret(p)?.login, channels: channels, settings: settings, force: force)
+    }
 
     func userIsFavourite(_ key: String) -> Bool { user.isFavourite(key) }
 

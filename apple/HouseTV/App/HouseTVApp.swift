@@ -11,7 +11,10 @@ struct HouseTVApp: App {
     init() {
         let a = AppModel()
         _app = StateObject(wrappedValue: a)
-        _live = StateObject(wrappedValue: LiveModel(app: a, user: a.user))
+        let l = LiveModel(app: a, user: a.user)
+        l.guide = a.guide
+        a.guide.onChange = { [weak l] in l?.objectWillChange.send(); if a.guide.updating == false { l?.reloadProgrammes() } }
+        _live = StateObject(wrappedValue: l)
     }
 
     var body: some Scene {

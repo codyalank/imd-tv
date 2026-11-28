@@ -7,6 +7,7 @@ struct GuideProgramme: Equatable, Hashable {
 }
 
 /// Where the guide gets programmes from (the EPG store); keyed by channel remoteId.
+@MainActor
 protocol GuideData: AnyObject {
     func programmes(provider: String, channels: [Channel], from: Int64, to: Int64) async -> [String: [GuideProgramme]]
     var updating: Bool { get }
