@@ -50,6 +50,9 @@ struct VodDetailScreen: View {
         } else {
             out.append(Action(label: S.s("vod_btn_play")) { playMovie(item, 0) })
         }
+        if app.houseOn, let url = item.streamUrl {
+            out.append(Action(label: S.s("vod_btn_play_everywhere")) { vm.playEverywhere(url, item: item, title: item.name, startMs: at, state: state) })
+        }
         out.append(Action(label: S.s(vm.isFavourite(item) ? "vod_btn_favourited" : "vod_btn_favourite")) { vm.toggleFavourite(item) })
         let watched = row?.completed == true
         out.append(Action(label: S.s(watched ? "vod_btn_watched" : "vod_btn_mark_watched")) { vm.setWatched(item, !watched) })
@@ -133,6 +136,12 @@ struct VodDetailScreen: View {
         } else {
             out.append(Action(label: S.s("vod_btn_play")) {})
         }
+        if app.houseOn, let next {
+            let ne = next.episode, at = next.resume ? next.startMs : 0
+            out.append(Action(label: S.s("vod_btn_play_everywhere")) {
+                vm.playEverywhere(ne.streamUrl, item: item, episode: ne.remoteId, title: episodeTitle(item, ne), startMs: at, state: state)
+            })
+        }
         out.append(Action(label: S.s(vm.isFavourite(item) ? "vod_btn_favourited" : "vod_btn_favourite")) { vm.toggleFavourite(item) })
         if let ne = next?.episode {
             out.append(Action(label: S.s("vod_btn_mark_episode_watched", ne.number)) { vm.setWatched(item, true, episode: ne.remoteId) })
@@ -213,6 +222,13 @@ struct VodDetailScreen: View {
         var items: [MenuSpec.Item] = []
         if let r, !r.completed, r.positionMs > 0 {
             items.append(.init(label: S.s("vod_menu_play_from_start")) { Menus.shared.close(); playEpisode(item, ep, 0) })
+        }
+        if app.houseOn {
+            let at: Int64 = (r.map { !$0.completed && $0.positionMs > 0 } ?? false) ? r!.positionMs : 0
+            items.append(.init(label: S.s("vod_btn_play_everywhere")) {
+                Menus.shared.close()
+                vm.playEverywhere(ep.streamUrl, item: item, episode: ep.remoteId, title: episodeTitle(item, ep), startMs: at, state: state)
+            })
         }
         if r?.completed == true {
             items.append(.init(label: S.s("vod_menu_mark_unwatched")) { Menus.shared.close(); vm.setWatched(item, false, episode: ep.remoteId) })
