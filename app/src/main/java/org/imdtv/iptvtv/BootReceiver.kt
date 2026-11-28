@@ -14,8 +14,12 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
             // After a one-click update the old app was closed: open the new one (needs "Display over other apps" too).
-            if (org.imdtv.iptvtv.data.update.reopenMarker(context).delete() && android.provider.Settings.canDrawOverlays(context)) {
-                context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            val marker = org.imdtv.iptvtv.data.update.reopenMarker(context)
+            // House TV: the marker says whether the update was taken in House; the new app opens there again.
+            val house = runCatching { marker.readText() == "house" }.getOrDefault(false)
+            if (marker.delete() && android.provider.Settings.canDrawOverlays(context)) {
+                context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra("house", house))
             }
             return
         }

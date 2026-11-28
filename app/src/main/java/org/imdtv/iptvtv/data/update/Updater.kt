@@ -177,7 +177,8 @@ class Updater(private val context: Context, private val http: OkHttpClient, priv
                 s.openWrite(APK_NAME, 0, file.length()).use { out -> file.inputStream().use { it.copyTo(out) }; s.fsync(out) }
                 // Mutable: the installer adds the status extras UpdateReceiver reads.
                 val flags = PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
-                reopenMarker(context).createNewFile()
+                // House TV: remember whether House was on screen, so the new version reopens there.
+                reopenMarker(context).writeText(if ((context.applicationContext as IptvApp).container.house.running) "house" else "")
                 s.commit(PendingIntent.getBroadcast(context, id, Intent(context, UpdateReceiver::class.java), flags).intentSender)
             }
         } catch (e: Exception) {
