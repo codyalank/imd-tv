@@ -90,16 +90,12 @@ final class SearchModel: ObservableObject {
 
     /// The playlist's searchable channels (not hidden, not in a hidden category, no "####" header rows), folded once.
     private func channelIndex(_ app: AppModel, _ live: LiveModel, _ p: Provider, _ store: CatalogueStore) -> [Entry] {
-        let d = app.user.data
-        var h = Hasher()
-        h.combine(d.hidden); h.combine(d.names); h.combine(d.numbers); h.combine(d.hiddenCategories)
-        let key = "\(p.id)|\(app.revision)|\(h.finalize())"
+        let key = "\(p.id)|\(app.revision)|\(app.edits.revision)|\(app.settings.hideHeaderChannels)|\(app.settings.mergeChannels)|\(app.settings.removeNameSymbols)"
         if let index, index.key == key { return index.entries }
-        let all = (try? store.channels(provider: p.id, category: nil)) ?? []
+        // Hidden channels, channels in a hidden category, ones merged into another and "####" rows are left out.
+        let all = live.catalogue(p.id)?.listed ?? []
         let entries: [Entry] = all.compactMap { c in
-            let k = UserStore.key(p.id, c.remoteId)
-            if d.hidden.contains(k) || d.hiddenCategories.contains(UserStore.key(p.id, c.categoryRemoteId ?? "")) { return nil }
-            if c.name.trimmingCharacters(in: .whitespaces).hasPrefix("#") { return nil }
+            if isHeaderChannel(c.name) { return nil }
             let ch = live.liveChannel(p.id, c)
             // Shown name first (ranking reads its start), then the provider name so a renamed channel still matches.
             return Entry(ch: ch, folded: foldForSearch(ch.name) + " " + foldForSearch(c.name))

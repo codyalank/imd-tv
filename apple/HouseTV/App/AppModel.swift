@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 import IMDKit
 
 /// App state: saved playlists, the catalogue store, syncing.
@@ -13,11 +14,14 @@ final class AppModel: ObservableObject {
 
     let store: CatalogueStore?
     let user = UserStore()
+    /// Channel and category edits per playlist (App/ChannelEdits.swift).
+    let edits: EditsStore
     let guide = AppGuide()
     let defaults = UserDefaults.standard
     @Published private(set) var settings = AppSettings()
 
     init() {
+        edits = EditsStore(migrating: user)
         // tvOS: Caches is the only place with room for a catalogue; it may be purged, and a resync rebuilds it.
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         do { store = try CatalogueStore(path: caches.appendingPathComponent("catalogue.db").path) }
@@ -35,6 +39,36 @@ final class AppModel: ObservableObject {
         MediaServerDefaults.device = Self.mediaDevice
         MediaPlayer.shared.resolveLink = { [weak self] link in try await self?.resolvePlayLink(link) ?? link }
         Task { await boxSync.start() } // Settings › Backup & sync: a master serves from launch
+        editsWatch = edits.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+    }
+    private var editsWatch: Any?
+
+    /// A playlist's channel and category edits as a backup / sync snapshot carries them (Android BackupRepository.export).
+    func exportEdits(_ p: Provider, into b: inout BPlaylist) {
+        guard let store else { return }
+        let cats: [Kind: [IMDKit.Category]] = [
+            .live: (try? store.liveCategories(provider: p.id)) ?? [],
+            .movie: ((try? store.vodCategories(provider: p.id, kind: .movie)) ?? []).map { IMDKit.Category(remoteId: $0.remoteId, name: $0.name, kind: .movie) },
+            .series: ((try? store.vodCategories(provider: p.id, kind: .series)) ?? []).map { IMDKit.Category(remoteId: $0.remoteId, name: $0.name, kind: .series) },
+        ]
+        var favs = user.favourites(of: p.id).map { BFavourite(kind: "LIVE", remoteId: $0) }
+        for k in user.data.vodFavourites {
+            let parts = k.components(separatedBy: "\u{1}")
+            if parts.count == 3, parts[0] == p.id, let kind = Kind(rawValue: parts[1]) { favs.append(BFavourite(kind: kind.backupName, remoteId: parts[2])) }
+        }
+        let sec = secret(p)
+        let secrets = [sec?.login?.username, sec?.login?.password].compactMap { $0 }.filter { !$0.isEmpty }
+        edits.edits(p.id).export(into: &b, categories: cats, favourites: favs, secrets: secrets)
+    }
+
+    /// A sync mirror: the master's edits replace this playlist's (a logo picked from a file here stays, as on Android).
+    private func importEdits(_ id: String, _ b: BPlaylist) {
+        var e = PlaylistEdits.imported(b)
+        for (k, v) in edits.edits(id).logos where !v.hasPrefix("http") && e.logos[k] == nil { e.logos[k] = v }
+        e.unmerged = edits.edits(id).unmerged
+        edits.set(id, e)
+        user.replaceFavourites(of: id, live: b.favourites.filter { $0.kind == "LIVE" }.map(\.remoteId),
+                               vod: b.favourites.compactMap { f in Kind(backupName: f.kind).flatMap { $0 == .live ? nil : ($0.rawValue, f.remoteId) } })
     }
 
     /// Box-to-box settings sync (Settings/SyncController.swift).
@@ -94,7 +128,9 @@ final class AppModel: ObservableObject {
         for (p, s) in plan.providers {
             if let d = try? JSONEncoder().encode(s) { _ = Keychain.set(d, for: p.id) }
         }
+        for (id, b) in plan.playlists { importEdits(id, b) }
         for id in plan.removed {
+            edits.remove(id)
             Keychain.delete(id)
             try? store?.removeProvider(id)
             guide.remove(id)
@@ -113,6 +149,13 @@ final class AppModel: ObservableObject {
         return plan.failed
     }
 
+    /// A channel's guide link changed (Use automatic guide): match again without importing.
+    func rematchGuide(_ p: Provider) async {
+        guard let secret = secret(p), let source = try? makeSource(p, secret) else { return }
+        await refreshGuide(p, source: source, force: false)
+        revision += 1
+    }
+
     /// TV guide › Update now / a source added or changed: import and match again.
     func refreshGuideNow(_ p: Provider) async {
         guard let secret = secret(p), let source = try? makeSource(p, secret) else { return }
@@ -127,6 +170,7 @@ final class AppModel: ObservableObject {
         providers.removeAll { $0.id == p.id }
         stremioSources[p.id] = nil
         Keychain.delete(p.id)
+        edits.remove(p.id)
         do { try store?.removeProvider(p.id) } catch { NSLog("HouseTV: remove provider: %@", "\(error)") }
         guide.remove(p.id)
         if currentId == p.id { currentId = providers.first?.id }
@@ -171,7 +215,8 @@ final class AppModel: ObservableObject {
     private func refreshGuide(_ p: Provider, source: PlaylistSource, force: Bool) async {
         let channels = (try? store?.channels(provider: p.id, category: nil)) ?? []
         guard !channels.isEmpty else { return }
-        await guide.refresh(p, epgUrls: source.epgUrls(), login: secret(p)?.login, channels: channels, settings: settings, force: force)
+        await guide.refresh(p, epgUrls: source.epgUrls(), login: secret(p)?.login, channels: channels, settings: settings, force: force,
+                            edits: edits.edits(p.id))
     }
 
     func userIsFavourite(_ key: String) -> Bool { user.isFavourite(key) }

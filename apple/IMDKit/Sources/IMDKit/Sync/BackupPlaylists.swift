@@ -115,12 +115,19 @@ extension BPlaylist {
 
 extension SyncSnapshot {
     /// A master's snapshot of the Apple TV's playlists. `active`: the provider in use.
-    public static func make(providers: [(provider: Provider, secret: ProviderSecret)], settings: BSettings, active: String?) -> SyncSnapshot {
+    /// `edits` fills a playlist's channel and category edits (PlaylistEdits.export) before it goes out.
+    public static func make(providers: [(provider: Provider, secret: ProviderSecret)], settings: BSettings, active: String?,
+                            edits: ((Provider, inout BPlaylist) -> Void)? = nil) -> SyncSnapshot {
         let logins: [SLogin?] = providers.map { p, s in
             if p.type == .m3u { return BackupLogins.m3uLogin(s.url ?? "").map(SLogin.init) }
             return s.login.map(SLogin.init)
         }
-        return SyncSnapshot(backup: Backup(playlists: providers.map { BPlaylist(provider: $0.provider, secret: $0.secret) }, settings: settings),
+        let playlists = providers.map { p, s in
+            var b = BPlaylist(provider: p, secret: s)
+            edits?(p, &b)
+            return b
+        }
+        return SyncSnapshot(backup: Backup(playlists: playlists, settings: settings),
                             logins: logins, active: providers.firstIndex { $0.provider.id == active })
     }
 }
@@ -138,11 +145,15 @@ public struct SyncMirrorPlan: Sendable {
     /// Playlists left out, with why (a type this build can't use).
     public var failed: [String]
     public var settings: BSettings
+    /// Provider id → the snapshot's entry for it, whose channel and category edits replace this box's
+    /// (`PlaylistEdits.imported`).
+    public var playlists: [String: BPlaylist] = [:]
 
     public static func make(_ s: SyncSnapshot, existing: [(provider: Provider, secret: ProviderSecret)], active current: String?) -> SyncMirrorPlan {
         var out: [(provider: Provider, secret: ProviderSecret)] = []
         var added: [String] = [], failed: [String] = []
         var byIndex: [Int: String] = [:]
+        var entries: [String: BPlaylist] = [:]
         var taken = Set<String>()
         for (i, b) in s.backup.playlists.enumerated() {
             let login = i < s.logins.count ? s.logins[i] : nil
@@ -156,10 +167,11 @@ public struct SyncMirrorPlan: Sendable {
             } else { added.append(made.provider.id) }
             taken.insert(made.provider.id)
             byIndex[i] = made.provider.id
+            entries[made.provider.id] = b
             out.append(made)
         }
         let removed = existing.map(\.provider.id).filter { !taken.contains($0) }
         let switchTo = current.map(taken.contains) == true ? nil : s.active.flatMap { byIndex[$0] }
-        return SyncMirrorPlan(providers: out, added: added, removed: removed, active: switchTo, failed: failed, settings: s.backup.settings)
+        return SyncMirrorPlan(providers: out, added: added, removed: removed, active: switchTo, failed: failed, settings: s.backup.settings, playlists: entries)
     }
 }

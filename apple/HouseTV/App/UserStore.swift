@@ -8,10 +8,11 @@ final class UserStore: ObservableObject {
     struct Data: Codable {
         var favourites: [String] = []          // newest last; order = Favourites order
         var recents: [String: Double] = [:]    // key -> watched at
+        // Before EditsStore (App/ChannelEdits.swift): read once and moved there.
         var hidden: Set<String> = []
-        var names: [String: String] = [:]      // custom names
-        var numbers: [String: Int] = [:]       // custom numbers
-        var hiddenCategories: Set<String> = [] // "providerId\u{1}categoryRemoteId"
+        var names: [String: String] = [:]
+        var numbers: [String: Int] = [:]
+        var hiddenCategories: Set<String> = []
         var vodFavourites: [String] = []
         var progress: [String: VodProgress] = [:]
     }
@@ -46,11 +47,24 @@ final class UserStore: ObservableObject {
     }
     /// Newest first.
     var recentKeys: [String] { data.recents.sorted { $0.value > $1.value }.map(\.key) }
-    func hide(_ k: String) { data.hidden.insert(k); save() }
-    func unhideAll() { data.hidden.removeAll(); save() }
-    func rename(_ k: String, _ name: String?) { data.names[k] = name?.trimmingCharacters(in: .whitespaces).nilIfEmptyString; save() }
-    func setNumber(_ k: String, _ n: Int?) { data.numbers[k] = n; save() }
-    func hideCategory(_ k: String) { data.hiddenCategories.insert(k); save() }
+    /// The channel edits kept here before EditsStore, handed over once and cleared.
+    func takeLegacyEdits() -> (hidden: Set<String>, names: [String: String], numbers: [String: Int], hiddenCategories: Set<String>) {
+        let out = (data.hidden, data.names, data.numbers, data.hiddenCategories)
+        if out.0.isEmpty && out.1.isEmpty && out.2.isEmpty && out.3.isEmpty { return out }
+        data.hidden = []; data.names = [:]; data.numbers = [:]; data.hiddenCategories = []
+        save()
+        return out
+    }
+    /// Favourites of one playlist (keys "providerId\u{1}remoteId"), in their order.
+    func favourites(of provider: String) -> [String] {
+        data.favourites.compactMap { k in k.hasPrefix(provider + "\u{1}") ? String(k.dropFirst(provider.count + 1)) : nil }
+    }
+    /// A sync mirror: the playlist's favourites become `remoteIds` (in order); other playlists' stay.
+    func replaceFavourites(of provider: String, live remoteIds: [String], vod: [(kind: String, remoteId: String)]) {
+        data.favourites = data.favourites.filter { !$0.hasPrefix(provider + "\u{1}") } + remoteIds.map { UserStore.key(provider, $0) }
+        data.vodFavourites = data.vodFavourites.filter { !$0.hasPrefix(provider + "\u{1}") } + vod.map { provider + "\u{1}" + $0.kind + "\u{1}" + $0.remoteId }
+        save()
+    }
     func toggleVodFavourite(_ k: String) {
         if let i = data.vodFavourites.firstIndex(of: k) { data.vodFavourites.remove(at: i) } else { data.vodFavourites.append(k) }
         save()

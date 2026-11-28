@@ -26,7 +26,7 @@ final class AppSync: ObservableObject {
             try await MainActor.run {
                 guard let app = a.app else { throw SourceError(.badResponse, "App closed") }
                 let ps = app.providers.compactMap { p in app.secret(p).map { (provider: p, secret: $0) } }
-                return SyncSnapshot.make(providers: ps, settings: BSettings.of(app.settings), active: app.currentId)
+                return SyncSnapshot.make(providers: ps, settings: BSettings.of(app.settings), active: app.currentId) { p, b in app.exportEdits(p, into: &b) }
             }
         }, mirror: { snap in
             guard let app = await a.get() else { return [] }

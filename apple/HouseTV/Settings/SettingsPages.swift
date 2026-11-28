@@ -3,7 +3,7 @@ import IMDKit
 
 // Every Settings page's rows, ported from ui/settings/*.kt. Pages tvOS can't have are left out: recordings, start on
 // boot, self-update, Send logs, USB/SMB backup files, the app language (tvOS follows the system), the Xcube /
-// Celestial Retro / Gamestation menu styles, SMB shares, and the channel / category managers (not ported yet).
+// Celestial Retro / Gamestation menu styles and SMB shares. Channels & categories: ChannelSettingsPages.swift.
 
 @MainActor
 struct SettingsBuilder {
@@ -14,8 +14,8 @@ struct SettingsBuilder {
     let guide: AppGuide
     let sync: AppSync
 
-    private var s: AppSettings { app.settings }
-    private func set(_ f: @escaping (inout AppSettings) -> Void) { app.updateSettings(f) }
+    var s: AppSettings { app.settings }
+    func set(_ f: @escaping (inout AppSettings) -> Void) { app.updateSettings(f) }
 
     // MARK: titles
 
@@ -35,6 +35,7 @@ struct SettingsBuilder {
             case .appearanceVod: return S.s("set_b_movies_series"); case .dateTime: return S.s("set_a_page_date_time")
             case .parental: return S.s("set_b_parental"); case .subtitles: return S.s("set_a_page_subtitles")
             case .channels: return S.s("set_a_page_channels")
+            default: return channelTitle(s)
             }
         }
     }
@@ -45,7 +46,10 @@ struct SettingsBuilder {
             switch g {
             case .PLAYLISTS: return playlistGroup()
             case .MEDIA_SERVERS: return mediaServerGroup()
-            case .CHANNELS: return [Rows.page("ch.channels", S.s("set_a_page_channels"), S.s("set_a_page_channels_expl")) { m.push(.sub(.channels)) }]
+            case .CHANNELS: return [
+                Rows.page("ch.channels", S.s("set_a_page_channels"), S.s("set_a_page_channels_expl")) { m.push(.sub(.channels)) },
+                Rows.page("ch.categories", S.s("set_a_page_categories"), S.s("set_a_page_categories_expl")) { m.push(.sub(.categories)) },
+            ]
             case .EPG: return epgGroup()
             case .VOD:
                 return [Rows.choice("vod.sort", S.s("set_b_vod_sort"), S.s("set_b_vod_sort_expl"), VodSort.allCases, s.vodSort,
@@ -78,6 +82,7 @@ struct SettingsBuilder {
             case .parental: return parental()
             case .subtitles: return subtitles()
             case .channels: return channelsPage()
+            default: return channelRows(sub)
             }
         }
     }
@@ -396,17 +401,6 @@ struct SettingsBuilder {
     private func lang(_ code: String) -> String { Locale.current.localizedString(forLanguageCode: code) ?? code }
 
     // MARK: Channels
-
-    private func channelsPage() -> [SRow] {
-        [
-            Rows.toggle("ch.symbols", S.s("set_a_remove_symbols"), S.s("set_a_remove_symbols_expl"), s.removeNameSymbols) { on in set { $0.removeNameSymbols = on }; live.reload() },
-            Rows.toggle("ch.header", S.s("set_a_hide_header"), S.s("set_a_hide_header_expl"), s.hideHeaderChannels) { on in set { $0.hideHeaderChannels = on }; live.reload() },
-            Rows.toggle("ch.numbers", S.s("set_a_channel_numbers"), S.s("set_a_channel_numbers_expl"), s.showChannelNumbers) { on in set { $0.showChannelNumbers = on } },
-            Rows.toggle("ch.recent", S.s("set_a_recently_watched"), S.s("set_a_recently_watched_expl"), s.showRecent) { on in set { $0.showRecent = on } },
-            Rows.choice("ch.display", S.s("set_a_guide_logos"), S.s("set_a_guide_logos_expl"), GuideChannelDisplay.allCases, s.guideDisplay,
-                        label: { S.s("set_a_guide_display_" + $0.rawValue.lowercased()) }, default: AppSettings().guideDisplay) { v in set { $0.guideDisplay = v } },
-        ]
-    }
 
     // MARK: Appearance
 

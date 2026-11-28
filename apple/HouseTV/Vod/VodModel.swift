@@ -79,7 +79,7 @@ final class VodModel: ObservableObject {
     /// Re-reads the catalogue when the playlist, kind or a sync changed it.
     func reload(force: Bool = false) {
         guard let app else { return }
-        let key = "\(app.currentId ?? "")|\(kind.rawValue)|\(app.revision)"
+        let key = "\(app.currentId ?? "")|\(kind.rawValue)|\(app.revision)|\(app.edits.revision)"
         if !force && key == loadedKey { return }
         let providerChanged = loadedKey.map { !$0.hasPrefix((app.currentId ?? "") + "|") } ?? false
         loadedKey = key
@@ -87,7 +87,14 @@ final class VodModel: ObservableObject {
         loadWatchRows()
         rows = [:]
         guard let p = provider, let store else { categories = []; favourites = []; continueItems = []; grid = []; return }
-        let cats = (try? store.vodCategories(provider: p.id, kind: kind)) ?? []
+        // Settings › Categories › Manage provider categories (hidden, order) and Category name clean-up.
+        let e = app.edits.edits(p.id)
+        let strip = parseStripList(e.categoryStrip)
+        let raw = (try? store.vodCategories(provider: p.id, kind: kind)) ?? []
+        let byId = Dictionary(raw.map { ($0.remoteId, $0) }, uniquingKeysWith: { a, _ in a })
+        let cats = e.visible(raw.map { IMDKit.Category(remoteId: $0.remoteId, name: $0.name, kind: kind) }, kind: kind).compactMap { c in
+            byId[c.remoteId].map { VodCategory(remoteId: $0.remoteId, name: categoryName($0.name, strip: strip), count: $0.count) }
+        }
         let favKeys = (app.user.data.vodFavourites).reversed().compactMap { k -> String? in
             let parts = k.components(separatedBy: "\u{1}")
             return parts.count == 3 && parts[0] == p.id && parts[1] == kind.rawValue ? parts[2] : nil

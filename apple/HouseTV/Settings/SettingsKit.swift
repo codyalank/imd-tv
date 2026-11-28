@@ -26,6 +26,12 @@ struct SRow: Identifiable {
     var ok: (() -> Void)?
     /// Left / Right (StepperRow); nil = Left goes back to the group list.
     var step: ((Int) -> Void)?
+    /// OK held (pick a row up to move it).
+    var longOk: (() -> Void)?
+    /// Being moved: drawn gold.
+    var moving = false
+    /// Select mode's tick box (Manage channels › Select channels).
+    var tick: Bool?
 
     var focusable: Bool { if case .row = kind { return true }; return false }
 
@@ -116,10 +122,10 @@ struct SettingRowView: View {
             }
             .frame(maxWidth: .infinity).padding(.vertical, 6.dp)
         case .row:
-            let f = focused
+            let f = focused || row.moving
             HStack(spacing: 16.dp) {
                 VStack(alignment: .leading, spacing: 1.dp) {
-                    Text(row.title).font(.inter(16)).foregroundStyle(f ? Color.black : .white).lineLimit(2)
+                    Text((row.moving ? "↕ " : "") + row.title).font(.inter(16)).foregroundStyle(f ? Color.black : .white).lineLimit(2)
                     if !row.expl.isEmpty {
                         Text(row.expl).font(.inter(12)).foregroundStyle(f ? Color(argb: 0xFF555555) : theme.colors.muted.color).lineLimit(3)
                     }
@@ -130,11 +136,19 @@ struct SettingRowView: View {
                     Text(v.count > 42 ? String(v.prefix(41)) + "…" : v).font(.inter(15, .medium)).foregroundStyle(f ? Color.black : .white)
                         .lineLimit(1).layoutPriority(1)
                 }
-                if let t = row.toggle { SettingsToggle(on: t, focused: f) }
+                if let t = row.toggle, !row.moving { SettingsToggle(on: t, focused: f) }
+                if let t = row.tick {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 4.dp).fill(t ? theme.colors.accent.color : .clear)
+                        RoundedRectangle(cornerRadius: 4.dp).stroke(t ? theme.colors.accent.color : f ? Color(argb: 0xFF555555) : theme.colors.muted.color, lineWidth: 2.dp)
+                        if t { Text("✓").font(.inter(14)).foregroundStyle(.white) }
+                    }
+                    .frame(width: 22.dp, height: 22.dp)
+                }
                 if row.busy { Spinner(size: 20.dp, color: f ? .black : .white) }
             }
             .padding(.horizontal, 18.dp).padding(.vertical, 12.dp)
-            .background(RoundedRectangle(cornerRadius: 10.dp).fill(f ? Color.white : Color(argb: 0x14FFFFFF)))
+            .background(RoundedRectangle(cornerRadius: 10.dp).fill(row.moving ? SETTINGS_MOVING : f ? Color.white : Color(argb: 0x14FFFFFF)))
             .opacity(row.enabled ? 1 : 0.4)
         }
     }

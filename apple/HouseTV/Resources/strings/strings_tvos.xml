@@ -1,0 +1,6 @@
+<resources>
+    <!-- House TV for Apple TV only: no Android counterpart. -->
+    <string name="live_logo_url">Logo web address…</string>
+    <string name="live_logo_web">From the web</string>
+    <string name="set_tv_logo_pack_note">Logo packs are imported on the Android app; a sync brings logos picked by web address.</string>
+</resources>

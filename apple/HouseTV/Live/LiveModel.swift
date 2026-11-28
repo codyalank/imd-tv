@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import IMDKit
 
 /// A programme as the guide shows it (data/repo GuideProgramme).
@@ -18,12 +19,17 @@ final class NoGuide: GuideData {
     var updating: Bool { false }
 }
 
-/// A channel of a playlist, with the user's name/number on top (ChannelEntity).
+/// A channel of a playlist, with the user's name/number/logo on top (ChannelEntity + displayName).
 struct LiveChannel: Identifiable, Equatable, Hashable {
     let provider: String
     let ch: Channel
     var name: String
     var number: Int?
+    var logo: String? = nil
+    /// Parental Lock on it or on its category.
+    var locked = false
+    /// Other channels are merged into it (Merge options › View merged channels).
+    var mergeHead = false
     var id: String { UserStore.key(provider, ch.remoteId) }
     var hasCatchUp: Bool { (ch.archiveDays ?? 0) > 0 && catchUpOn }
 }
@@ -35,16 +41,21 @@ var catchUpOn = true
 enum RailEntry: Equatable, Hashable {
     case favourites, recent
     case provider(IMDKit.Category)
+    /// One of your categories.
+    case group(ChannelGroup)
     var key: String {
-        switch self { case .favourites: "fav"; case .recent: "recent"; case .provider(let c): "c" + c.remoteId }
+        switch self { case .favourites: "fav"; case .recent: "recent"; case .provider(let c): "c" + c.remoteId; case .group(let g): "g" + g.id }
     }
     var title: String {
         switch self {
         case .favourites: S.s("live_rail_favourites")
         case .recent: S.s("live_rail_recent")
         case .provider(let c): c.name.isEmpty ? S.s("live_uncategorised") : c.name
+        case .group(let g): g.name
         }
     }
+    var category: IMDKit.Category? { if case .provider(let c) = self { return c }; return nil }
+    var group: ChannelGroup? { if case .group(let g) = self { return g }; return nil }
 }
 
 struct RailItem: Equatable { var entry: RailEntry; var count: Int }
@@ -106,7 +117,10 @@ func zap(_ ids: [String], _ current: String, _ delta: Int) -> String? {
     return ids[((i + delta) % ids.count + ids.count) % ids.count]
 }
 
-/// Port of LiveViewModel: the live guide's data and actions.
+
+/// Port of LiveViewModel: the live guide's data and actions, with the user's channel and category edits
+/// (App/ChannelEdits.swift) applied everywhere it lists channels: the rail, the guide, zapping, number entry, and the
+/// search / Sports lists that ask `catalogue()`.
 @MainActor
 final class LiveModel: ObservableObject {
     static let WINDOW: Int64 = 5 * Timeline.HALF_HOUR
@@ -115,6 +129,7 @@ final class LiveModel: ObservableObject {
 
     let app: AppModel
     let user: UserStore
+    var edits: EditsStore { app.edits }
     var guide: GuideData = NoGuide()
     let player = MediaPlayer.shared
 
@@ -133,6 +148,8 @@ final class LiveModel: ObservableObject {
     @Published private(set) var recents: [LiveChannel] = []
     @Published private(set) var recentProgrammes: [String: [GuideProgramme]] = [:]
     @Published var typed = ""
+    /// A channel parental controls kept from playing (PIN cancelled, or autoplay): full screen says so, OK asks again.
+    @Published private(set) var lockedChannel: LiveChannel?
 
     // Guide UI state kept across full screen (GuideState / guidePos).
     @Published var focusIndex = 0
@@ -140,17 +157,31 @@ final class LiveModel: ObservableObject {
     @Published var previewing = false
     @Published var railOpen = false
     @Published var openRail = false
+    /// A channel being moved in the guide (Long OK › Move): the list as it will be saved.
+    @Published var rowMove: RowMove?
+    /// Long OK › Merge options › Merge: the channel to merge; arrows pick the one to merge it into.
+    @Published var rowMerge: LiveChannel?
+    /// The rows the guide draws: the moving order while a channel is carried.
+    var listShown: [LiveChannel] { rowMove?.order ?? channels }
 
     private var history = ChannelHistory()
     private var providerId: String?
     private var nowTimer: Timer?
     private var loadTask: Task<Void, Never>?
+    private var previewTask: Task<Void, Never>?
+    /// The merged channel playing: the sources still to try when one fails.
+    private var fallback: (id: String, rest: [Channel])?
+    private var errorWatch: Any?
 
     init(app: AppModel, user: UserStore) {
         self.app = app; self.user = user
         nowTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tickNow() }
         }
+        errorWatch = player.$errorTick.dropFirst().sink { [weak self] _ in
+            Task { @MainActor in self?.sourceFailed() }
+        }
+        ParentalGate.shared.settings = { [weak app] in app?.settings ?? AppSettings() }
     }
 
     var windowStart: Int64 { Timeline.windowStart(now) + Int64(timeShift) * Timeline.HALF_HOUR }
@@ -167,55 +198,154 @@ final class LiveModel: ObservableObject {
         if Timeline.windowStart(now) != old { reloadProgrammes() }
     }
 
-    // MARK: catalogue
+    // MARK: catalogue with the user's edits
+
+    private var viewCache: (key: String, view: LiveCatalogueView)?
+    private var autoCache: (key: String, merges: [String: String])?
+    private var logoCache: (key: String, logos: [String: ChannelLogos])?
+
+    /// The playlist's channel clean-up list (and Remove special characters).
+    private var stripCache: (key: String, strip: [String])?
+    func strip(_ provider: String) -> [String] {
+        let raw = edits.edits(provider).nameStrip, sym = app.settings.removeNameSymbols
+        let key = "\(sym)|" + raw
+        if let c = stripCache, c.key == key { return c.strip }
+        let v = channelStrip(raw, symbols: sym)
+        stripCache = (key, v)
+        return v
+    }
+    func categoryStrip(_ provider: String) -> [String] { parseStripList(edits.edits(provider).categoryStrip) }
+
+    /// The current playlist's live catalogue with the edits applied (cached until the catalogue, edits or settings change).
+    func catalogue(_ provider: String? = nil) -> LiveCatalogueView? {
+        guard let pid = provider ?? app.current?.id, let store = app.store else { return nil }
+        let s = app.settings
+        let e = edits.edits(pid)
+        let key = "\(pid)|\(app.revision)|\(edits.revision)|\(s.hideHeaderChannels)|\(s.mergeChannels)|\(s.mergeAcross)|\(s.mergeBy)|\(s.removeNameSymbols)"
+        if let c = viewCache, c.key == key { return c.view }
+        let cats = (try? store.liveCategories(provider: pid)) ?? []
+        let all = (try? store.channels(provider: pid, category: nil)) ?? []
+        var auto: [String: String] = [:]
+        if s.mergeChannels && e.mergeOn {
+            let akey = "\(pid)|\(app.revision)|\(e.nameStrip)|\(s.removeNameSymbols)|\(s.mergeAcross)|\(s.mergeBy)|\(e.hidden.hashValue)|\(e.merges.hashValue)|\(e.unmerged.hashValue)"
+            if let a = autoCache, a.key == akey { auto = a.merges } else {
+                // Guide order: categories in the user's order, each category's channels as listed.
+                var byCat: [String: [Channel]] = [:]
+                for c in all { byCat[c.categoryRemoteId ?? "", default: []].append(c) }
+                let known = Set(cats.map(\.remoteId))
+                let ordered = e.ordered(cats, kind: .live).flatMap { c in e.guideOrder(byCat[c.remoteId] ?? [], category: c.remoteId) }
+                    + all.filter { !known.contains($0.categoryRemoteId ?? "") }
+                auto = autoMerges(ordered, strip: strip(pid), across: s.mergeAcross, byResolution: s.mergeBy == .RESOLUTION, hidden: e.hidden,
+                                  exclude: Set(e.merges.keys).union(e.merges.values).union(e.unmerged))
+                autoCache = (akey, auto)
+            }
+        }
+        let v = LiveCatalogueView(categories: cats, channels: all, edits: e, hideHeader: s.hideHeaderChannels, autoMerges: auto)
+        viewCache = (key, v)
+        return v
+    }
+
+    /// The automatic merges in use (for the merge menus' unmerge bookkeeping).
+    private func autoMergesNow() -> [String: String] { _ = catalogue(); return autoCache?.merges ?? [:] }
+
+    /// Logos besides the playlist's (tv-logos, pack, guide icons), per channel.
+    private func storeLogos(_ pid: String) -> [String: ChannelLogos] {
+        let key = "\(pid)|\(app.revision)"
+        if let c = logoCache, c.key == key { return c.logos }
+        let l = (try? app.guide.store?.channelLogos(provider: pid)) ?? [:]
+        logoCache = (key, l)
+        return l
+    }
 
     func liveChannel(_ provider: String, _ c: Channel) -> LiveChannel {
-        let k = UserStore.key(provider, c.remoteId)
-        return LiveChannel(provider: provider, ch: c, name: user.data.names[k] ?? c.name, number: user.data.numbers[k] ?? c.number)
+        let e = edits.edits(provider)
+        let head = provider == app.current?.id && (catalogue()?.isMergeHead(c.remoteId) ?? false)
+        let name = displayName(head ? baseName(c.name) : c.name, customName: e.names[c.remoteId], strip: strip(provider))
+        let order = app.settings.logoOrder.compactMap { LogoSourceKind(rawValue: $0.rawValue) }
+        let logo = e.logos[c.remoteId] ?? shownLogo(playlistLogo: c.logo, storeLogos(provider)[c.remoteId] ?? ChannelLogos(), order: order)
+        return LiveChannel(provider: provider, ch: c, name: name, number: e.number(c), logo: logo, locked: e.isLocked(c), mergeHead: head)
+    }
+
+    /// A category for the rail and menus: its name after Category name clean-up.
+    func cleaned(_ c: IMDKit.Category) -> IMDKit.Category {
+        guard let p = app.current?.id else { return c }
+        var x = c; x.name = categoryName(c.name, strip: categoryStrip(p)); return x
+    }
+
+    private func favouriteChannels(_ v: LiveCatalogueView, _ pid: String) -> [Channel] {
+        user.favourites(of: pid).compactMap { v.byId[$0] }.filter(v.isShown)
+    }
+
+    private func groupChannels(_ g: ChannelGroup, _ v: LiveCatalogueView) -> [Channel] {
+        g.channels.compactMap { v.byId[$0] }.filter(v.isShown)
     }
 
     /// (Re)loads the active playlist's rail; keeps the selected entry when it still exists.
     func reload() {
-        guard let p = app.current, let store = app.store else { rail = []; channels = []; return }
+        guard let p = app.current, let v = catalogue() else { rail = []; channels = []; return }
         if providerId != p.id { resetForPlaylistSwitch() }
         providerId = p.id
-        let hiddenCats = user.data.hiddenCategories
-        let cats = ((try? store.liveCategories(provider: p.id)) ?? []).filter { !hiddenCats.contains(UserStore.key(p.id, $0.remoteId)) }
-        var counts: [String: Int] = [:]
-        let all = (try? store.channels(provider: p.id, category: nil)) ?? []
-        for c in all where !user.data.hidden.contains(UserStore.key(p.id, c.remoteId)) { counts[c.categoryRemoteId ?? "", default: 0] += 1 }
-        let byKey = Dictionary(all.map { (UserStore.key(p.id, $0.remoteId), $0) }, uniquingKeysWith: { a, _ in a })
-        let favs = user.data.favourites.filter { byKey[$0] != nil }
-        recents = user.recentKeys.compactMap { k in byKey[k].map { liveChannel(p.id, $0) } }
-        var items: [RailItem] = [RailItem(entry: .favourites, count: favs.count)]
+        let e = edits.edits(p.id)
+        recents = user.recentKeys.compactMap { k in
+            let parts = k.split(separator: "\u{1}", maxSplits: 1).map(String.init)
+            guard parts.count == 2, parts[0] == p.id, let c = v.byId[parts[1]], v.isShown(c) else { return nil }
+            return liveChannel(p.id, c)
+        }
+        var items: [RailItem] = []
+        let groups = e.orderedGroups
+        func groupsAt(_ pl: GroupPlacement) { for g in groups where g.placement == pl { items.append(RailItem(entry: .group(g), count: groupChannels(g, v).count)) } }
+        groupsAt(.TOP)
+        items.append(RailItem(entry: .favourites, count: favouriteChannels(v, p.id).count))
         if app.settings.showRecent { items.append(RailItem(entry: .recent, count: recents.count)) }
-        items += cats.map { RailItem(entry: .provider($0), count: counts[$0.remoteId] ?? 0) }
+        groupsAt(.NORMAL)
+        items += v.visibleCategories.map { RailItem(entry: .provider(cleaned($0)), count: v.shown(in: $0.remoteId).count) }
+        groupsAt(.BOTTOM)
         rail = items.filter { $0.count > 0 }
         let entries = rail!.map(\.entry)
         let saved = app.settings.lastLiveEntryKey
         let lastCat = focused?.ch.categoryRemoteId
         entry = entries.first { $0.key == entry?.key } ?? entries.first { $0.key == saved }
-            ?? entries.first { if case .provider(let c) = $0 { return c.remoteId == lastCat }; return false } ?? entries.first
+            ?? entries.first { $0.category?.remoteId == lastCat } ?? entries.first
         loadChannels()
         loadRecentProgrammes()
     }
 
-    private func loadChannels() {
-        guard let p = providerId, let store = app.store, let e = entry else { channels = []; listingKey = nil; return }
-        var list: [Channel]
+    /// Sort by for a rail entry (issue #9): Favourites follow Settings, Recent is as watched.
+    func sortOf(_ e: RailEntry) -> SortBy {
+        guard let p = app.current?.id else { return .PLAYLIST }
         switch e {
-        case .favourites:
-            let all = (try? store.channels(provider: p, category: nil)) ?? []
-            let byKey = Dictionary(all.map { (UserStore.key(p, $0.remoteId), $0) }, uniquingKeysWith: { a, _ in a })
-            list = user.data.favourites.compactMap { byKey[$0] }
-        case .recent:
-            list = recents.map(\.ch)
-        case .provider(let c):
-            list = (try? store.channels(provider: p, category: c.remoteId)) ?? []
+        case .favourites: return app.settings.favouritesSortBy ?? .PLAYLIST
+        case .recent: return .MANUAL
+        case .provider(let c): return edits.edits(p).sortBy(category: c.remoteId)
+        case .group(let g): return edits.edits(p).groups.first { $0.id == g.id }?.sortBy ?? .PLAYLIST
         }
-        let hide = app.settings.hideHeaderChannels
-        channels = list.filter { !user.data.hidden.contains(UserStore.key(p, $0.remoteId)) && !(hide && $0.name.trimmingCharacters(in: .whitespaces).hasPrefix("#")) }
-            .map { liveChannel(p, $0) }
+    }
+
+    /// An entry's channels before Sort by (hidden and merged-in ones left out).
+    private func rawChannels(_ e: RailEntry, _ v: LiveCatalogueView, _ pid: String) -> [Channel] {
+        switch e {
+        case .favourites: return favouriteChannels(v, pid)
+        case .recent: return recents.map(\.ch)
+        case .provider(let c): return v.shown(in: c.remoteId)
+        case .group(let g): return edits.edits(pid).groups.first { $0.id == g.id }.map { groupChannels($0, v) } ?? []
+        }
+    }
+
+    /// An entry's channels as the guide lists them.
+    func channels(of e: RailEntry) -> [LiveChannel] {
+        guard let pid = app.current?.id, let v = catalogue() else { return [] }
+        let list = rawChannels(e, v, pid).map { liveChannel(pid, $0) }
+        let by = sortOf(e)
+        if by == .MANUAL { return list }
+        let named = Dictionary(list.map { ($0.ch.remoteId, $0.name) }, uniquingKeysWith: { a, _ in a })
+        let order = PlaylistEdits.sorted(list.map(\.ch), by: by, playlistIndex: v.playlistIndex, name: { named[$0.remoteId] ?? $0.name })
+        let byId = Dictionary(list.map { ($0.ch.remoteId, $0) }, uniquingKeysWith: { a, _ in a })
+        return order.compactMap { byId[$0.remoteId] }
+    }
+
+    private func loadChannels() {
+        guard providerId != nil, let e = entry else { channels = []; listingKey = nil; return }
+        channels = channels(of: e)
         listingKey = e.key
         reloadProgrammes()
     }
@@ -308,17 +438,104 @@ final class LiveModel: ObservableObject {
 
     // MARK: playing
 
-    func request(for ch: LiveChannel) -> StreamRequest? {
+    func request(for ch: LiveChannel, source: Channel? = nil) -> StreamRequest? {
         guard let p = app.providers.first(where: { $0.id == ch.provider }) else { return nil }
-        return streamRequest(ch.ch.streamUrl, userAgent: p.userAgent, login: app.login(for: p))
+        return streamRequest((source ?? ch.ch).streamUrl, userAgent: p.userAgent, login: app.login(for: p))
     }
 
-    func preview(_ ch: LiveChannel) {
+    private func onNow(_ ch: LiveChannel) async -> GuideProgramme? {
+        let n = nowMs()
+        if let p = programmes[ch.id]?.first(where: { $0.start <= n && n < $0.stop }) { return p }
+        return (await guide.programmes(provider: ch.provider, channels: [ch.ch], from: n, to: n + 1))[ch.ch.remoteId]?.first { $0.start <= n && n < $0.stop }
+    }
+
+    /// Plays `ch` in the guide's preview (and full screen). Parental controls first: a locked channel (its own lock,
+    /// its category's, or the programme's rating) needs the PIN; `ask` false (autoplay while scrolling) just doesn't
+    /// play it. A merged channel plays its best source (Settings › Channels › Merge by) and falls back to the next.
+    func preview(_ ch: LiveChannel, ask: Bool = true) {
         previewed = ch
-        guard let req = request(for: ch) else { return }
+        previewTask?.cancel()
+        previewTask = Task {
+            let s = app.settings
+            var on: GuideProgramme? = nil
+            if s.parentalOn { on = await onNow(ch) }
+            let locked = parentalLocked(s, locked: ch.locked, age: on?.ageRating)
+            if locked {
+                let until = on?.stop ?? (nowMs() + 3_600_000)
+                let gate = ParentalGate.shared
+                if !(await gate.allow(true, key: "c" + ch.id, until: until, ask: false)) {
+                    player.stop() // the locked channel isn't seen behind the PIN box
+                    if Task.isCancelled { return }
+                    let ok = ask ? await gate.allow(true, key: "c" + ch.id, until: until, ask: true) : false
+                    if !ok {
+                        if previewed?.id == ch.id { previewed = nil; previewedUrl = nil; lockedChannel = ch }
+                        return
+                    }
+                }
+            }
+            if Task.isCancelled || previewed?.id != ch.id { return }
+            lockedChannel = nil
+            var sources = [ch.ch]
+            if ch.mergeHead { sources = await orderedSources(ch) }
+            if Task.isCancelled || previewed?.id != ch.id { return }
+            fallback = sources.count > 1 ? (ch.id, Array(sources.dropFirst())) : nil
+            play(ch, sources.first ?? ch.ch)
+        }
+    }
+
+    private func play(_ ch: LiveChannel, _ src: Channel) {
+        guard let req = request(for: ch, source: src) else { return }
         previewedUrl = req.url
         player.play(req)
         saveLast(ch)
+    }
+
+    /// A merged channel's source failed: the next one plays.
+    private func sourceFailed() {
+        guard let f = fallback, let ch = previewed, ch.id == f.id, let next = f.rest.first else { return }
+        NSLog("HouseTV: %@ failed, trying %@", ch.name, next.name)
+        fallback = (f.id, Array(f.rest.dropFirst()))
+        play(ch, next)
+    }
+
+    /// Head and members, best first: by quality (Resolution), or the fastest to answer (Latency, one probe at a time,
+    /// remembered 30 minutes so zapping back doesn't probe again).
+    private var latencyPick: [String: (at: Int64, id: String)] = [:]
+    private func orderedSources(_ ch: LiveChannel) async -> [Channel] {
+        guard let v = catalogue(ch.provider) else { return [ch.ch] }
+        let all = v.sources(ch.ch.remoteId)
+        if all.count < 2 { return all.isEmpty ? [ch.ch] : all }
+        let best = all.enumerated().sorted { a, b in
+            let x = qualityRank(a.element.name), y = qualityRank(b.element.name)
+            return x != y ? x > y : a.offset < b.offset
+        }.map(\.element)
+        guard app.settings.mergeBy == .LATENCY else { return best }
+        if let c = latencyPick[ch.id], nowMs() - c.at < 30 * 60_000, let pick = all.first(where: { $0.remoteId == c.id }) {
+            return [pick] + best.filter { $0.remoteId != c.id }
+        }
+        var timed: [(Channel, Double)] = []
+        for s in all {
+            if Task.isCancelled { return best }
+            if let req = request(for: ch, source: s), let t = await Self.firstByte(req) { timed.append((s, t)) }
+        }
+        guard let fastest = timed.min(by: { $0.1 < $1.1 })?.0 else { return best }
+        latencyPick[ch.id] = (nowMs(), fastest.remoteId)
+        return [fastest] + best.filter { $0.remoteId != fastest.remoteId }
+    }
+
+    /// Seconds to the first byte of the stream, nil when it fails or takes over 3 s.
+    nonisolated private static func firstByte(_ req: StreamRequest) async -> Double? {
+        guard !req.url.hasPrefix("stalker://"), !req.url.hasPrefix(STREMIO_PLAY), let url = URL(string: req.url) else { return nil }
+        var r = URLRequest(url: url, timeoutInterval: 3)
+        for (k, v) in req.headers { r.setValue(v, forHTTPHeaderField: k) }
+        let t0 = Date()
+        do {
+            let (bytes, resp) = try await URLSession.shared.bytes(for: r)
+            guard let h = resp as? HTTPURLResponse, (200..<300).contains(h.statusCode) else { return nil }
+            for try await _ in bytes { break }
+            let t = Date().timeIntervalSince(t0)
+            return t <= 3 ? t : nil
+        } catch { return nil }
     }
 
     private func saveLast(_ ch: LiveChannel) {
@@ -331,10 +548,12 @@ final class LiveModel: ObservableObject {
         history.played(ch)
         user.watched(ch.id)
         saveLast(ch)
-        if let p = providerId, let store = app.store {
-            let all = (try? store.channels(provider: p, category: nil)) ?? []
-            let byKey = Dictionary(all.map { (UserStore.key(p, $0.remoteId), $0) }, uniquingKeysWith: { a, _ in a })
-            recents = user.recentKeys.compactMap { k in byKey[k].map { liveChannel(p, $0) } }
+        if let p = providerId, let v = catalogue() {
+            recents = user.recentKeys.compactMap { k in
+                let parts = k.split(separator: "\u{1}", maxSplits: 1).map(String.init)
+                guard parts.count == 2, parts[0] == p, let c = v.byId[parts[1]], v.isShown(c) else { return nil }
+                return liveChannel(p, c)
+            }
         }
     }
 
@@ -349,11 +568,14 @@ final class LiveModel: ObservableObject {
 
     func toPreviousChannel(_ dir: Int) { if let ch = history.step(dir) { switchTo(ch) } }
 
+    /// The rail entry a channel lives in (its category), for jumping to it.
+    private func entryOf(_ ch: LiveChannel) -> RailEntry? {
+        rail?.map(\.entry).first { $0.category?.remoteId == (ch.ch.categoryRemoteId ?? "") }
+    }
+
     /// A Recents card: play it and select its category.
     func switchTo(_ ch: LiveChannel) {
-        if !channels.contains(where: { $0.id == ch.id }), let e = rail?.map(\.entry).first(where: {
-            if case .provider(let c) = $0 { return c.remoteId == ch.ch.categoryRemoteId }; return false
-        }) { select(e) }
+        if !channels.contains(where: { $0.id == ch.id }), let e = entryOf(ch) { select(e) }
         focused = ch
         focusIndex = channels.firstIndex { $0.id == ch.id } ?? focusIndex
         preview(ch)
@@ -377,30 +599,166 @@ final class LiveModel: ObservableObject {
     /// Launch on the last channel full screen.
     func startOn(_ ch: LiveChannel) {
         focused = ch
-        if let e = rail?.map(\.entry).first(where: { $0.key == app.settings.lastLiveEntryKey })
-            ?? rail?.map(\.entry).first(where: { if case .provider(let c) = $0 { return c.remoteId == ch.ch.categoryRemoteId }; return false }) {
-            select(e)
-        }
+        if let e = rail?.map(\.entry).first(where: { $0.key == app.settings.lastLiveEntryKey }) ?? entryOf(ch) { select(e) }
         focusIndex = channels.firstIndex { $0.id == ch.id } ?? 0
         firstRow = max(0, focusIndex - 1)
         preview(ch)
         watched(ch)
     }
 
-    /// The last channel (Settings › Open on last channel), if it's still in the playlist.
+    /// The last channel (Settings › Open on last channel), if it's still in the playlist and not hidden.
     func lastChannel() -> LiveChannel? {
-        guard let id = app.settings.lastLiveChannelId, let p = app.current, let store = app.store else { return nil }
+        guard let id = app.settings.lastLiveChannelId, let p = app.current, let v = catalogue() else { return nil }
         let parts = id.split(separator: "\u{1}", maxSplits: 1).map(String.init)
-        guard parts.count == 2, parts[0] == p.id else { return nil }
-        return ((try? store.channels(provider: p.id, category: nil)) ?? []).first { $0.remoteId == parts[1] }.map { liveChannel(p.id, $0) }
+        guard parts.count == 2, parts[0] == p.id, let c = v.byId[parts[1]], v.isShown(c) else { return nil }
+        return liveChannel(p.id, c)
     }
 
-    // MARK: menu actions
+    /// Hidden channels and categories by remote id (merged-in channels count as hidden), for Search and Sports.
+    func visibility(_ pid: String) -> (hidden: Set<String>, hiddenCats: Set<String>) {
+        guard let v = catalogue(pid) else { return ([], []) }
+        let e = edits.edits(pid)
+        let cats = Set(v.categories.map(\.remoteId).filter { e.isCategoryHidden(.live, $0) })
+        return (e.hidden.union(v.mergedInto.keys), cats)
+    }
+
+    // MARK: menu actions (GuideMenus.kt / LiveViewModel)
+
+    private func edit(_ f: (inout PlaylistEdits) -> Void) {
+        guard let p = app.current?.id else { return }
+        edits.update(p, f)
+        reload()
+    }
 
     func toggleFavourite(_ ch: LiveChannel) { user.toggleFavourite(ch.id); reload() }
-    func hide(_ ch: LiveChannel) { user.hide(ch.id); reload() }
-    func rename(_ ch: LiveChannel, _ name: String?) { user.rename(ch.id, name); reload() }
-    func hideCategory(_ c: IMDKit.Category) { if let p = providerId { user.hideCategory(UserStore.key(p, c.remoteId)); reload() } }
+    func hide(_ ch: LiveChannel) { edit { $0.setHidden([ch.ch.remoteId], true) } }
+    func setHidden(_ remoteIds: [String], _ hide: Bool) { edit { $0.setHidden(remoteIds, hide) } }
+    /// Blank resets to the provider's name.
+    func rename(_ ch: LiveChannel, _ name: String?) { edit { $0.rename(ch.ch.remoteId, name) } }
+    func hideCategory(_ c: IMDKit.Category) { edit { $0.setCategoriesHidden(.live, [c.remoteId], true) } }
+
+    /// Gives `ch` number `n`; when another channel shows it, `taken(holder, to)` asks first (unless `confirmed`).
+    func changeNumber(_ ch: LiveChannel, _ n: Int, confirmed: Bool = false, taken: (LiveChannel, Int) -> Void = { _, _ in }) {
+        guard let p = app.current?.id, let store = app.store else { return }
+        let all = (try? store.channels(provider: p, category: nil)) ?? []
+        let e = edits.edits(p)
+        if !confirmed, let h = e.numberHolders(ch.ch.remoteId, n, in: all).first {
+            taken(liveChannel(p, h), e.swapTarget(ch.ch, n, in: all)); return
+        }
+        edit { $0.changeNumber(ch.ch, n, in: all) }
+    }
+
+    /// Enable / Disable Parental Lock on a channel; unlocking takes the PIN.
+    func setChannelLock(_ ch: LiveChannel, _ on: Bool) {
+        Task {
+            if !on, !(await ParentalGate.shared.askPin()) { return }
+            edit { if on { $0.locked.insert(ch.ch.remoteId) } else { $0.locked.remove(ch.ch.remoteId) } }
+        }
+    }
+
+    func categoryLocked(_ c: IMDKit.Category, kind: Kind = .live) -> Bool {
+        guard let p = app.current?.id else { return false }
+        return edits.edits(p).category(kind, c.remoteId).parentalLock
+    }
+
+    /// Enable / Disable Parental Lock on a category; unlocking takes the PIN.
+    func setCategoryLock(_ c: IMDKit.Category, _ on: Bool, kind: Kind = .live) {
+        Task {
+            if !on, !(await ParentalGate.shared.askPin()) { return }
+            edit { $0.editCategory(kind, c.remoteId) { $0.parentalLock = on } }
+        }
+    }
+
+    /// Moves a provider category or one of your categories `delta` places among those the rail shows.
+    func moveRail(_ e: RailEntry, _ delta: Int) {
+        guard let p = app.current?.id, let store = app.store else { return }
+        switch e {
+        case .provider(let c):
+            let cats = (try? store.liveCategories(provider: p)) ?? []
+            edit { $0.moveCategory(.live, c.remoteId, delta, all: cats) }
+        case .group(let g):
+            let shown = Set((rail ?? []).compactMap { $0.entry.group?.id })
+            edit { $0.moveGroup(g.id, delta, shown: shown) }
+        default: break
+        }
+    }
+
+    /// Sort by: switching to Manual keeps the order now shown; Playlist and A–Z only change how it's shown.
+    func setSort(_ e: RailEntry, _ by: SortBy) {
+        let was = sortOf(e)
+        if by == .MANUAL && was != .MANUAL { saveOrder(e, channels(of: e).map(\.ch.remoteId)) }
+        setMode(e, by)
+    }
+
+    /// Sort A–Z once: an A–Z order saved as the entry's own (Manual), so channels can still be moved after.
+    func sortOnce(_ e: RailEntry) {
+        guard let p = app.current?.id, let v = catalogue() else { return }
+        let list = rawChannels(e, v, p).map { liveChannel(p, $0) }
+        saveOrder(e, list.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }.map(\.ch.remoteId))
+        setMode(e, .MANUAL)
+    }
+
+    private func setMode(_ e: RailEntry, _ by: SortBy) {
+        switch e {
+        case .favourites: app.updateSettings { $0.favouritesSortBy = by }; reload()
+        case .recent: break
+        case .provider(let c): edit { $0.editCategory(.live, c.remoteId) { $0.sortBy = by == .PLAYLIST ? nil : by } }
+        case .group(let g): edit { $0.editGroup(g.id) { $0.sortBy = by == .PLAYLIST ? nil : by } }
+        }
+    }
+
+    /// Saves `shown` (remote ids in the order on screen) as the entry's own order; channels not shown keep their place.
+    func saveOrder(_ e: RailEntry, _ shown: [String]) {
+        guard let p = app.current?.id, let v = catalogue() else { return }
+        switch e {
+        case .favourites:
+            let full = user.favourites(of: p)
+            let order = PlaylistEdits.reorder(full, shown: shown)
+            let others = user.data.favourites.filter { !$0.hasPrefix(p + "\u{1}") }
+            user.setFavouriteOrder(others + order.map { UserStore.key(p, $0) })
+            reload()
+        case .recent: break
+        case .provider(let c): edit { $0.saveCategoryOrder(c.remoteId, shown: shown, all: v.channelsByCategory[c.remoteId] ?? []) }
+        case .group(let g): edit { e in e.editGroup(g.id) { $0.channels = PlaylistEdits.reorder($0.channels, shown: shown) } }
+        }
+    }
+
+    // Your categories (custom groups).
+    var groups: [ChannelGroup] { app.current.map { edits.edits($0.id).orderedGroups } ?? [] }
+    func addToGroup(_ ch: LiveChannel, _ id: String) { edit { $0.addToGroup(id, ch.ch.remoteId) } }
+    func removeFromGroup(_ ch: LiveChannel, _ id: String) { edit { $0.removeFromGroup(id, ch.ch.remoteId) } }
+    func addToNewGroup(_ ch: LiveChannel, _ name: String) { edit { let id = $0.createGroup(name); $0.addToGroup(id, ch.ch.remoteId) } }
+
+    // Merges.
+    /// Long OK › Merge channel, then OK on `into`: `src` becomes one of `into`'s sources (same playlist only).
+    func merge(_ src: LiveChannel, into: LiveChannel) {
+        guard src.provider == into.provider, src.id != into.id else { return }
+        let auto = autoMergesNow()
+        edit { $0.merge(src.ch.remoteId, into: into.ch.remoteId, auto: auto) }
+    }
+
+    /// The channels playing through `head` (it left out).
+    func mergedMembers(_ head: LiveChannel) -> [LiveChannel] {
+        guard let v = catalogue(head.provider) else { return [] }
+        return (v.members[head.ch.remoteId] ?? []).compactMap { v.byId[$0] }.map { liveChannel(head.provider, $0) }
+    }
+
+    /// View merged channels' switch: `member` out of `head`, or back in.
+    func setMerged(_ member: LiveChannel, _ head: LiveChannel, _ on: Bool) {
+        let auto = autoMergesNow()
+        edit { e in if on { e.merge(member.ch.remoteId, into: head.ch.remoteId, auto: auto) } else { e.unmerge(member.ch.remoteId, auto: auto) } }
+    }
+
+    func unmerge(_ head: LiveChannel) {
+        let auto = autoMergesNow()
+        edit { $0.unmergeAll(head.ch.remoteId, auto: auto) }
+    }
+
+    // Logos (Change logo…, spec §4.3).
+    func setLogo(_ ch: LiveChannel, _ url: String?) {
+        edit { $0.logos[ch.ch.remoteId] = url?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmptyString }
+    }
+    func hasOwnLogo(_ ch: LiveChannel) -> Bool { app.current.map { edits.edits($0.id).logos[ch.ch.remoteId] != nil } ?? false }
 
     // MARK: number entry
 
@@ -429,9 +787,10 @@ final class LiveModel: ObservableObject {
         digitTask?.cancel()
         guard let n = Int(digits) else { digits = ""; typed = ""; return }
         digits = ""
-        guard let p = providerId, let store = app.store else { return }
+        guard let p = providerId, let v = catalogue() else { return }
         let here = channels.first { $0.number == n }
-        let ch = here ?? ((try? store.channels(provider: p, category: nil)) ?? []).map { liveChannel(p, $0) }.first { $0.number == n }
+        let e = edits.edits(p)
+        let ch = here ?? v.listed.first { e.number($0) == n }.map { liveChannel(p, $0) }
         guard let ch else {
             typed = S.s("live_no_channel", n)
             Task { try? await Task.sleep(nanoseconds: 1_500_000_000); self.typed = "" }
@@ -440,9 +799,7 @@ final class LiveModel: ObservableObject {
         typed = ""
         if typedFullScreen { if ch.id != focused?.id { switchTo(ch) } }
         else {
-            if !channels.contains(where: { $0.id == ch.id }), let e = rail?.map(\.entry).first(where: {
-                if case .provider(let c) = $0 { return c.remoteId == ch.ch.categoryRemoteId }; return false
-            }) { select(e) }
+            if !channels.contains(where: { $0.id == ch.id }), let e = entryOf(ch) { select(e) }
             focused = ch
             focusIndex = channels.firstIndex { $0.id == ch.id } ?? 0
             firstRow = max(0, focusIndex - 1)

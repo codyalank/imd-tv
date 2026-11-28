@@ -330,7 +330,7 @@ final class SportsVM: ObservableObject {
     nonisolated private static func loadVisible(_ pid: String, _ store: CatalogueStore, hidden: Set<String>, hiddenCats: Set<String>) -> Visible {
         let cats = (try? store.liveCategories(provider: pid)) ?? []
         let chans = ((try? store.channels(provider: pid, category: nil)) ?? []).filter {
-            !hidden.contains(UserStore.key(pid, $0.remoteId)) && !hiddenCats.contains(UserStore.key(pid, $0.categoryRemoteId ?? ""))
+            !hidden.contains($0.remoteId) && !hiddenCats.contains($0.categoryRemoteId ?? "")
         }
         return Visible(channels: chans, categories: Dictionary(cats.map { ($0.remoteId, $0.name) }, uniquingKeysWith: { a, _ in a }))
     }
@@ -344,9 +344,8 @@ final class SportsVM: ObservableObject {
         let rev = app.revision
         if let c = tvCache[g.id], now - c.at < 5 * 60_000, c.rev == rev { return c.list }
         let pid = p.id
-        let user = app.user
-        let hidden = user.data.hidden, hiddenCats = user.data.hiddenCategories
-        let vkey = "\(pid)|\(rev)|\(hidden.hashValue)|\(hiddenCats.hashValue)"
+        let (hidden, hiddenCats) = live.visibility(pid)
+        let vkey = "\(pid)|\(rev)|\(app.edits.revision)|\(hidden.hashValue)|\(hiddenCats.hashValue)"
         let cached = visibleCache.flatMap { $0.key == vkey ? $0.v : nil }
         let keepLanguage = settings.matchTvLanguage
         let (vis, found): (Visible, [(Channel, GuideProgramme)]) = await Task.detached(priority: .userInitiated) {
