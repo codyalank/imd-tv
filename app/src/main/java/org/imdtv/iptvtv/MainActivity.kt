@@ -329,6 +329,17 @@ class MainActivity : ComponentActivity() {
                         while (app.stack.value.last() is Screen.Player && app.back()) Unit
                         selectTab(Tab.LIVE); searchChannel(ch)
                     }
+                    // House TV: Play everywhere's picker (which copy, then subtitles), over the detail screen or the player.
+                    val housePick by vod.housePick.collectAsState()
+                    when (val hp = housePick) {
+                        is org.imdtv.iptvtv.ui.vod.VodViewModel.HousePick.Loading ->
+                            org.imdtv.iptvtv.ui.ContextMenu("Play everywhere · ${hp.title}", listOf("Finding copies…" to {})) { vod.housePick.value = null }
+                        is org.imdtv.iptvtv.ui.vod.VodViewModel.HousePick.Streams ->
+                            org.imdtv.iptvtv.ui.ContextMenu("Play everywhere · ${hp.title}", hp.options) { vod.housePick.value = null }
+                        is org.imdtv.iptvtv.ui.vod.VodViewModel.HousePick.Captions ->
+                            org.imdtv.iptvtv.ui.ContextMenu("Subtitles", listOf("Off" to { hp.go("off") }, "English (burned in)" to { hp.go("auto") })) { vod.housePick.value = null }
+                        null -> Unit
+                    }
                     org.imdtv.iptvtv.ui.settings.PairingPrompt((application as IptvApp).container.sync)
                     org.imdtv.iptvtv.ui.ParentalPrompt((application as IptvApp).container.parental, settings)
                     org.imdtv.iptvtv.data.update.UpdatePrompt((application as IptvApp).container.updater, (application as IptvApp).container.background)
