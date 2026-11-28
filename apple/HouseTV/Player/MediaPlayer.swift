@@ -79,7 +79,15 @@ final class MediaPlayer: ObservableObject {
         return false
     }
 
+    /// Links that only become a stream at play time (`stalker://` create_link, `stremio:` add-on lookup); set by AppModel.
+    /// `playingUrl` stays the saved link, so screens comparing it keep working.
+    var resolveLink: ((String) async throws -> String)?
+    private var resolving: Task<Void, Never>?
+
+    static func needsResolving(_ url: String) -> Bool { url.hasPrefix("stalker://") || url.hasPrefix(STREMIO_PLAY) }
+
     func play(_ req: StreamRequest, startMs: Int64 = 0) {
+        resolving?.cancel(); resolving = nil
         stopEngine()
         request = req
         triedFallback = false
@@ -87,6 +95,28 @@ final class MediaPlayer: ObservableObject {
         error = nil
         formats = .unknown
         paused = false
+        if Self.needsResolving(req.url), let resolveLink {
+            request = nil
+            buffering = true
+            let saved = req.url
+            resolving = Task { [weak self] in
+                do {
+                    let real = try await resolveLink(saved)
+                    guard let self, !Task.isCancelled, self.playingUrl == saved else { return }
+                    var r = streamRequest(real, userAgent: req.headers["User-Agent"], login: nil)
+                    for (k, v) in req.headers where r.headers[k] == nil { r.headers[k] = v }
+                    self.request = r
+                    self.start(useAV: Self.prefersAV(r.url), startMs: startMs)
+                } catch {
+                    guard let self, !Task.isCancelled, self.playingUrl == saved else { return }
+                    NSLog("HouseTV: link not resolved: %@", "\(error)")
+                    self.buffering = false
+                    self.error = error.localizedDescription
+                    self.errorTick += 1
+                }
+            }
+            return
+        }
         start(useAV: Self.prefersAV(req.url), startMs: startMs)
     }
 
@@ -136,6 +166,7 @@ final class MediaPlayer: ObservableObject {
     }
 
     func stop() {
+        resolving?.cancel(); resolving = nil
         stopEngine()
         playingUrl = nil
         buffering = false

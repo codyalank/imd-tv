@@ -31,7 +31,18 @@ final class AppModel: ObservableObject {
         currentId = defaults.string(forKey: "currentProvider") ?? providers.first?.id
         provisionFromLaunchArguments()
         HousePrefs.provisionFromLaunchArguments()
+        // Settings/PlaybackLinks.swift: media-server identity, stalker:// and stremio: links resolved at play time.
+        MediaServerDefaults.device = Self.mediaDevice
+        MediaPlayer.shared.resolveLink = { [weak self] link in try await self?.resolvePlayLink(link) ?? link }
+        Task { await boxSync.start() } // Settings › Backup & sync: a master serves from launch
     }
+
+    /// Box-to-box settings sync (Settings/SyncController.swift).
+    lazy var boxSync = AppSync(app: self)
+    /// Stalker portal sessions for `stalker://` links, one per playlist.
+    lazy var stalkerLinks: StalkerLinks = { let w = WeakApp(self); return StalkerLinks { id in await w.provider(id) } }()
+    /// Stremio sources kept between plays (their add-on lists are cached).
+    var stremioSources: [String: StremioSource] = [:]
 
     func updateSettings(_ f: (inout AppSettings) -> Void) {
         var s = settings
@@ -54,18 +65,67 @@ final class AppModel: ObservableObject {
         defaults.set(currentId, forKey: "currentProvider")
     }
 
-    func add(_ p: Provider, _ secret: ProviderSecret) async {
+    /// `select` false: a media server is added without becoming the playlist in use (Android ServerAddFlow.add).
+    func add(_ p: Provider, _ secret: ProviderSecret, select: Bool = true) async {
         guard let data = try? JSONEncoder().encode(secret), Keychain.set(data, for: p.id) else {
             lastError = "Couldn't save the login"; return
         }
         providers.append(p)
-        currentId = p.id
+        if select || currentId == nil { currentId = p.id }
         save()
         await sync(p)
     }
 
+    /// Edit playlist / a media server's name or address: saved, then (when `resync`) loaded again.
+    func update(_ p: Provider, _ secret: ProviderSecret? = nil, resync: Bool = true) async {
+        guard let i = providers.firstIndex(where: { $0.id == p.id }) else { return }
+        if let secret {
+            guard let data = try? JSONEncoder().encode(secret), Keychain.set(data, for: p.id) else { lastError = "Couldn't save the login"; return }
+        }
+        providers[i] = p
+        stremioSources[p.id] = nil
+        save()
+        revision += 1
+        if resync { await sync(p) }
+    }
+
+    /// Settings › Backup & sync (follower): the master's playlists replace these (SyncMirrorPlan), then new ones load.
+    func applyMirror(_ plan: SyncMirrorPlan) async -> [String] {
+        for (p, s) in plan.providers {
+            if let d = try? JSONEncoder().encode(s) { _ = Keychain.set(d, for: p.id) }
+        }
+        for id in plan.removed {
+            Keychain.delete(id)
+            try? store?.removeProvider(id)
+            guide.remove(id)
+        }
+        let old = Dictionary(providers.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        providers = plan.providers.map { p, _ in
+            var n = p
+            if let o = old[p.id] { n.skipLibraries = o.skipLibraries; if n.epgUrls.isEmpty { n.epgUrls = o.epgUrls } }
+            return n
+        }
+        if let a = plan.active { currentId = a } else if !providers.contains(where: { $0.id == currentId }) { currentId = providers.first?.id }
+        updateSettings { $0 = plan.settings.toAppSettings(keeping: $0) }
+        save()
+        revision += 1
+        for id in plan.added { if let p = providers.first(where: { $0.id == id }) { await sync(p) } }
+        return plan.failed
+    }
+
+    /// TV guide › Update now / a source added or changed: import and match again.
+    func refreshGuideNow(_ p: Provider) async {
+        guard let secret = secret(p), let source = try? makeSource(p, secret) else { return }
+        await refreshGuide(p, source: source, force: true)
+        revision += 1
+    }
+
+    /// Settings › House › Show House.
+    func setHouseOn(_ on: Bool) { objectWillChange.send(); defaults.set(on, forKey: "house.enabled") }
+
     func remove(_ p: Provider) {
         providers.removeAll { $0.id == p.id }
+        stremioSources[p.id] = nil
         Keychain.delete(p.id)
         do { try store?.removeProvider(p.id) } catch { NSLog("HouseTV: remove provider: %@", "\(error)") }
         guide.remove(p.id)
@@ -124,7 +184,10 @@ final class AppModel: ObservableObject {
     func watchOnHouse(_ ch: LiveChannel, vm: LiveModel, state: AppState) {
         guard let req = vm.request(for: ch) else { return }
         Task {
-            if let err = await sendToHouse(name: ch.name, url: req.url) {
+            // Stalker: the relay gets the portal's real link (made for this play), not the saved stalker:// one.
+            var url = req.url
+            if MediaPlayer.needsResolving(url), let real = try? await resolvePlayLink(url) { url = splitStreamHeaders(real).url }
+            if let err = await sendToHouse(name: ch.name, url: url) {
                 Menus.shared.show(MenuSpec(title: "House Channel: \(err)", items: [.init(label: "OK") { Menus.shared.close() }]))
             } else {
                 MediaPlayer.shared.stop()

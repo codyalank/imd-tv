@@ -42,6 +42,7 @@ targets:
         UIAppFonts: [Inter.ttf]
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
+        NSBonjourServices: [_imdtv-sync._tcp]
         NSLocalNetworkUsageDescription: House TV connects to your playlists, media servers and the House Channel relay on your home network.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true

@@ -1,127 +1,242 @@
 import SwiftUI
 import IMDKit
 
-/// Add a playlist (ui/ProviderFormScreen.kt): labels beside the fields, progress on the right.
+/// The form's values, in a class so the phone form (served while the screen is open) always reads the current ones.
+@MainActor
+final class SetupForm: ObservableObject {
+    @Published var type: Provider.SourceType = .xtream
+    @Published var url = ""
+    @Published var user = ""
+    @Published var pass = ""
+    @Published var deviceId = ""
+    @Published var deviceId2 = ""
+    @Published var model = ""
+    @Published var epg = ""
+    @Published var agent = ""
+    @Published var name = ""
+}
+
+/// Add a playlist, or edit one (ui/ProviderFormScreen.kt): Xtream, M3U or Stalker portal; labels beside the fields,
+/// the phone form's QR code and progress on the right. Plex, Jellyfin, Emby and Stremio are added under
+/// Settings › Media servers, as on Android.
 struct SetupScreen: View {
     @EnvironmentObject var app: AppModel
     @EnvironmentObject var state: AppState
     @EnvironmentObject var live: LiveModel
     @Environment(\.theme) private var theme
 
-    @State private var type: Provider.SourceType = .xtream
-    @State private var url = ""
-    @State private var user = ""
-    @State private var pass = ""
-    @State private var epg = ""
-    @State private var agent = ""
-    @State private var name = ""
+    @StateObject private var f = SetupForm()
+    @StateObject private var phone = PhoneFormHost()
     @State private var focus = 0
     @State private var busy = false
     @State private var error: String?
     @State private var result: String?
     @State private var shown = false
+    @State private var loaded = false
 
-    enum Row: Equatable { case types, url, user, pass, epg, agent, name, save, next }
+    /// The types this form adds.
+    static let formTypes: [Provider.SourceType] = [.xtream, .m3u, .stalker]
+
+    enum Row: Equatable { case types, url, user, pass, deviceId, deviceId2, model, epg, agent, name, save, backup, next }
+
+    private var editId: String? { if case .setup(let id) = state.top { return id }; return nil }
+    private var editing: Provider? { editId.flatMap { id in app.providers.first { $0.id == id } } }
+    private var firstRun: Bool { app.providers.isEmpty && editId == nil }
 
     private var rows: [Row] {
-        var r: [Row] = [.types, .url]
-        if type == .xtream { r += [.user, .pass] } else { r += [.epg] }
+        var r: [Row] = editing == nil ? [.types, .url] : [.url]
+        switch f.type {
+        case .xtream: r += [.user, .pass]
+        case .stalker: r += [.user, .pass, .deviceId, .deviceId2, .model]
+        default: if editing == nil { r += [.epg] }
+        }
         r += [.agent, .name]
-        if result == nil { r.append(.save) }
+        if result == nil { r.append(.save); if firstRun { r.append(.backup) } }
         r.append(.next)
         return r
     }
 
+    private var urlLabel: String { S.s(f.type == .xtream ? "set_b_server_url" : f.type == .stalker ? "set_b_portal_url" : "set_b_playlist_url") }
+    private var userLabel: String { f.type == .stalker ? S.s("set_b_mac_form") : S.s("set_b_username") }
+    private var passLabel: String { f.type == .stalker ? S.s("set_b_serial_optional") : S.s("set_b_password") }
+    private var failed: Bool { result == nil && !busy && error != nil }
+
     var body: some View {
         let r = rows
-        let f = r[min(focus, r.count - 1)]
+        let cur = r[min(focus, r.count - 1)]
         ZStack(alignment: .topLeading) {
             theme.colors.vodBg.color.ignoresSafeArea()
             VStack(alignment: .leading, spacing: 8.dp) {
-                Text(S.s("set_b_add_playlist")).font(.inter(24)).foregroundStyle(.white)
+                Text(editing.map { S.s("set_b_edit_playlist", $0.name) } ?? S.s("set_b_add_playlist")).font(.inter(24)).foregroundStyle(.white)
                 HStack(alignment: .top, spacing: 32.dp) {
                     VStack(alignment: .leading, spacing: 8.dp) {
-                        HStack(spacing: 12.dp) {
-                            ForEach([Provider.SourceType.xtream, .m3u], id: \.self) { t in
-                                button((t == type ? "● " : "○ ") + t.rawValue.uppercased(), focused: f == .types && t == type, wide: false)
+                        if editing == nil {
+                            HStack(spacing: 12.dp) {
+                                ForEach(Self.formTypes, id: \.self) { t in
+                                    button((t == f.type ? "● " : "○ ") + t.rawValue.uppercased(), focused: cur == .types && t == f.type, wide: false)
+                                }
                             }
                         }
-                        field(type == .xtream ? S.s("set_b_server_url") : S.s("set_b_playlist_url"), url, f == .url)
-                        if type == .xtream {
-                            field(S.s("set_b_username"), user, f == .user)
-                            field(S.s("set_b_password"), shown ? pass : String(repeating: "•", count: pass.count), f == .pass)
-                        } else {
-                            field(S.s("set_b_epg_urls"), epg, f == .epg)
+                        field(urlLabel, f.url, cur == .url)
+                        if f.type == .xtream || f.type == .stalker {
+                            field(userLabel, f.user, cur == .user)
+                            field(passLabel, shown || f.type == .stalker ? f.pass : String(repeating: "•", count: f.pass.count), cur == .pass,
+                                  side: f.type == .xtream ? S.s(shown ? "set_b_hide" : "set_b_show") : nil)
                         }
-                        field(S.s("set_b_user_agent"), agent, f == .agent)
-                        field(S.s("set_b_name_optional"), name.isEmpty ? S.s("set_b_automatic") : name, f == .name)
+                        if f.type == .stalker {
+                            field(S.s("set_b_device_id"), f.deviceId, cur == .deviceId)
+                            field(S.s("set_b_device_id2"), f.deviceId2, cur == .deviceId2)
+                            field(S.s("set_b_stb_model"), f.model, cur == .model)
+                        }
+                        if f.type == .m3u, editing == nil { field(S.s("set_b_epg_urls"), f.epg, cur == .epg) }
+                        field(S.s("set_b_user_agent"), f.agent, cur == .agent)
+                        field(S.s("set_b_name_optional"), f.name.isEmpty ? S.s("set_b_automatic") : f.name, cur == .name)
                         if result == nil {
-                            button(S.s("set_b_save"), focused: f == .save, wide: true)
+                            button(S.s("set_b_save"), focused: cur == .save, wide: true)
                             if let error, !busy { Text(error).font(.inter(13)).foregroundStyle(Color(argb: 0xFFFF8A80)).lineLimit(3) }
+                            // First run (#37): set up from another box instead.
+                            if firstRun { button(S.s("set_b_sync"), focused: cur == .backup, wide: true, size: 16) }
                         }
-                        button(S.s("set_b_watch"), focused: f == .next, wide: true, enabled: result != nil).padding(.top, 4.dp)
+                        button(failed ? S.s("set_b_try_again") : editing == nil ? S.s("set_b_watch") : S.s("set_b_finish"),
+                               focused: cur == .next, wide: true, enabled: result != nil || failed).padding(.top, 4.dp)
                     }
                     .frame(width: 560.dp)
                     .opacity(busy ? 0.45 : 1)
                     VStack(spacing: 12.dp) {
+                        if result == nil {
+                            if let img = phone.qr {
+                                Image(uiImage: img).interpolation(.none).resizable().frame(width: 150.dp, height: 150.dp)
+                                    .padding(10.dp).background(RoundedRectangle(cornerRadius: 8.dp).fill(Color.white))
+                            }
+                            Text(phone.qr != nil ? S.s("set_b_phone_scan", phone.address ?? "") : phone.failed ? S.s("set_b_log_no_net") : S.s("set_b_log_preparing"))
+                                .font(.inter(12)).foregroundStyle(.white).multilineTextAlignment(.center)
+                        }
                         if busy {
                             Spinner(size: 32.dp)
                             Text(S.s("set_b_loading_playlist")).font(.inter(14)).foregroundStyle(.white)
                         }
                         if let result { Text(result).font(.inter(14)).foregroundStyle(.white) }
                     }
-                    .frame(width: 240.dp).padding(.top, 56.dp)
+                    .frame(width: 240.dp).padding(.top, editing == nil ? 56.dp : 0)
                 }
             }
             .padding(.horizontal, 48.dp).padding(.vertical, 28.dp)
         }
-        .onKeys { e in key(e, r) }
+        .onAppear(perform: load)
+        .onDisappear { phone.stop() }
+        .onKeys { e in key(e, rows) } // rows read now: the handler outlives this render
     }
 
-    private func field(_ label: String, _ value: String, _ focused: Bool) -> some View {
+    private func field(_ label: String, _ value: String, _ focused: Bool, side: String? = nil) -> some View {
         HStack(spacing: 0) {
-            Text(label).font(.inter(14)).foregroundStyle(Color(white: 0.8)).frame(width: 170.dp, alignment: .leading)
+            Text(label).font(.inter(14)).foregroundStyle(Color(white: 0.8)).frame(width: 170.dp, alignment: .leading).lineLimit(2)
             Text(value.isEmpty ? " " : value).font(.inter(20)).foregroundStyle(.white).lineLimit(1)
                 .padding(12.dp).frame(maxWidth: .infinity, alignment: .leading)
                 .overlay(RoundedRectangle(cornerRadius: 8.dp).stroke(focused ? Color.white : Color.gray, lineWidth: 2.dp))
+            if let side {
+                Text(side).font(.inter(14)).foregroundStyle(.white).frame(width: 90.dp).padding(.vertical, 12.dp)
+                    .overlay(RoundedRectangle(cornerRadius: 8.dp).stroke(Color.gray, lineWidth: 2.dp)).padding(.leading, 10.dp)
+            }
         }
     }
 
-    private func button(_ text: String, focused: Bool, wide: Bool, enabled: Bool = true) -> some View {
-        Text(text).font(.inter(wide ? 18 : 15)).foregroundStyle(focused ? Color.black : enabled ? .white : .gray)
+    private func button(_ text: String, focused: Bool, wide: Bool, enabled: Bool = true, size: Double? = nil) -> some View {
+        Text(text).font(.inter(size ?? (wide ? 18 : 15))).foregroundStyle(focused ? Color.black : enabled ? .white : .gray)
             .padding(.vertical, 6.dp).padding(.horizontal, 16.dp)
             .frame(maxWidth: wide ? .infinity : nil)
             .background(Capsule().fill(focused ? Color.white : Color(argb: 0x33FFFFFF)))
     }
 
+    // MARK: start / phone form
+
+    private func load() {
+        guard !loaded else { return }
+        loaded = true
+        if let p = editing {
+            let s = app.secret(p)
+            f.type = p.type
+            f.agent = p.userAgent ?? ""
+            f.name = p.name
+            switch p.type {
+            case .m3u: f.url = s?.url ?? ""
+            case .stalker:
+                f.url = p.server
+                let l = StalkerLogin.from(username: s?.login?.username, password: s?.login?.password)
+                f.user = l.mac; f.pass = l.serial ?? ""; f.deviceId = l.deviceId ?? ""; f.deviceId2 = l.deviceId2 ?? ""; f.model = l.model ?? ""
+            default: f.url = p.server; f.user = s?.login?.username ?? ""; f.pass = s?.login?.password ?? ""
+            }
+        }
+        startPhone()
+    }
+
+    private func startPhone() {
+        let edit = editing != nil
+        let title = editing.map { S.s("set_b_edit_playlist", $0.name) } ?? S.s("set_b_add_playlist")
+        let form = f
+        phone.start({
+            // Secrets are never sent to the phone (plain HTTP on the LAN): editing, they start blank and blank keeps them.
+            let t = form.type.backupName
+            let fields = addPlaylistPhoneFields(type: t, url: form.type == .m3u && edit ? "" : form.url, username: form.type == .xtream ? form.user : "",
+                                                model: form.model, userAgent: form.agent, name: form.name, epg: form.epg, editing: edit)
+            return (edit ? "editplaylist" : "addplaylist", title, edit ? [] : PHONE_FORM_TYPES, t, fields)
+        }) { sent in
+            guard !busy else { return }
+            let old = PhonePlaylistForm(["type": form.type.backupName], currentType: form.type.backupName)
+            var o = old
+            o.url = form.url; o.username = form.user; o.password = form.pass; o.deviceId = form.deviceId; o.deviceId2 = form.deviceId2
+            let got = PhonePlaylistForm(sent, currentType: form.type.backupName, editing: edit, old: o)
+            if !edit, let t = Provider.SourceType(backupName: got.type), Self.formTypes.contains(t) { form.type = t }
+            form.url = got.url; form.agent = got.userAgent; form.name = got.name
+            switch form.type {
+            case .xtream: form.user = got.username; form.pass = got.password
+            case .m3u: form.epg = got.epg
+            case .stalker: form.user = got.username; form.pass = got.password; form.deviceId = got.deviceId; form.deviceId2 = got.deviceId2; form.model = got.model
+            default: break
+            }
+            focus = rows.firstIndex(of: .save) ?? focus // one OK on Save from here
+        }
+    }
+
+    // MARK: keys
+
+    private func cycleType(_ d: Int) {
+        let i = Self.formTypes.firstIndex(of: f.type) ?? 0
+        f.type = Self.formTypes[(i + d + Self.formTypes.count) % Self.formTypes.count]
+        error = nil
+    }
+
     private func key(_ e: KeyEvent, _ r: [Row]) -> Bool {
         guard e.isDown || e.key == .select else { return e.key != .back }
-        let f = r[min(focus, r.count - 1)]
+        let cur = r[min(focus, r.count - 1)]
         switch e.key {
-        case .up: focus = max(0, focus - 1)
+        case .up: focus = max(0, min(focus, r.count - 1) - 1)
         case .down: focus = min(r.count - 1, focus + 1)
         case .left, .right:
-            if f == .types { type = type == .xtream ? .m3u : .xtream }
-            if f == .pass { shown.toggle() }
+            if cur == .types, !busy { cycleType(e.key == .left ? -1 : 1) }
+            if cur == .pass, f.type == .xtream { shown.toggle() }
         case .select:
             guard !e.isDown, !busy else { return true }
-            switch f {
-            case .types: type = type == .xtream ? .m3u : .xtream
-            case .url: edit(S.s(type == .xtream ? "set_b_server_url" : "set_b_playlist_url"), url, keyboard: .URL) { url = $0 }
-            case .user: edit(S.s("set_b_username"), user) { user = $0 }
-            case .pass: edit(S.s("set_b_password"), pass, secure: true) { pass = $0 }
-            case .epg: edit(S.s("set_b_epg_urls"), epg, keyboard: .URL) { epg = $0 }
-            case .agent: edit(S.s("set_b_user_agent"), agent) { agent = $0 }
-            case .name: edit(S.s("set_b_name_optional"), name) { name = $0 }
+            switch cur {
+            case .types: cycleType(1)
+            case .url: edit(urlLabel, f.url, keyboard: .URL) { f.url = $0 }
+            case .user: edit(userLabel, f.user) { f.user = f.type == .stalker ? $0.uppercased() : $0 }
+            case .pass: edit(passLabel, f.pass, secure: f.type == .xtream && !shown) { f.pass = $0 }
+            case .deviceId: edit(S.s("set_b_device_id"), f.deviceId) { f.deviceId = $0 }
+            case .deviceId2: edit(S.s("set_b_device_id2"), f.deviceId2) { f.deviceId2 = $0 }
+            case .model: edit(S.s("set_b_stb_model"), f.model) { f.model = $0 }
+            case .epg: edit(S.s("set_b_epg_urls"), f.epg, keyboard: .URL) { f.epg = $0 }
+            case .agent: edit(S.s("set_b_user_agent"), f.agent) { f.agent = $0 }
+            case .name: edit(S.s("set_b_name_optional"), f.name) { f.name = $0 }
             case .save: save()
+            case .backup: state.push(.settings(group: SettingsGroup.BACKUP.rawValue))
             case .next:
                 if result != nil {
-                    state.stack = [.live]; state.tab = .LIVE
+                    if editing == nil { state.stack = [.live]; state.tab = .LIVE } else { state.back() }
                     live.reload()
-                }
+                } else if failed { focus = r.firstIndex(of: .save) ?? 0 }
             }
         case .back:
-            if app.providers.isEmpty { return false } // first run: Back leaves the app
+            if app.providers.isEmpty && state.stack.count <= 1 { return false } // first run: Back leaves the app
             state.back()
         default: return false
         }
@@ -132,23 +247,51 @@ struct SetupScreen: View {
         Task { if let t = await Remote.shared.editText(v, title: title, secure: secure, keyboard: keyboard) { set(t.trimmingCharacters(in: .whitespacesAndNewlines)) } }
     }
 
+    // MARK: save
+
+    private func autoName() -> String {
+        if !f.name.isEmpty { return f.name }
+        if let h = URL(string: f.url)?.host, f.type != .m3u { return h }
+        return f.type == .stalker ? "Portal" : "Playlist"
+    }
+
     private func save() {
         error = nil
-        let n = name.isEmpty ? (type == .xtream ? (URL(string: url)?.host ?? "Playlist") : "Playlist") : name
-        let p = Provider(name: n, type: type, server: type == .xtream ? url : "", format: .ts,
-                         userAgent: agent.isEmpty ? nil : agent,
-                         epgUrls: epg.split(whereSeparator: { $0 == " " || $0 == "\n" || $0 == "," }).map(String.init))
-        let s = type == .xtream ? ProviderSecret(login: Login(username: user, password: pass)) : ProviderSecret(url: url)
+        let url = f.url.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !url.isEmpty, URL(string: url)?.scheme != nil else { error = S.s("set_b_enter_full_url"); return }
+        let secret: ProviderSecret
+        switch f.type {
+        case .xtream:
+            guard !f.user.isEmpty, !f.pass.isEmpty else { error = S.s("set_b_enter_user_pass"); return }
+            secret = ProviderSecret(login: Login(username: f.user, password: f.pass))
+        case .stalker:
+            guard isValidMac(f.user) else { error = S.s("set_b_enter_mac"); return }
+            let l = StalkerLogin(mac: f.user.uppercased(), serial: f.pass, deviceId: f.deviceId, deviceId2: f.deviceId2, model: f.model)
+            secret = ProviderSecret(login: Login(username: l.mac, password: l.packed() ?? ""))
+        default:
+            secret = ProviderSecret(url: url)
+        }
+        var p = editing ?? Provider(name: autoName(), type: f.type, format: .ts)
+        p.name = autoName()
+        p.server = f.type == .m3u ? "" : url
+        p.userAgent = f.agent.isEmpty ? nil : f.agent
+        if editing == nil { p.epgUrls = f.epg.split(whereSeparator: { $0 == " " || $0 == "\n" || $0 == "," }).map(String.init) }
+        let isEdit = editing != nil
         busy = true
         Task {
-            await app.add(p, s)
+            if isEdit { await app.update(p, secret) } else { await app.add(p, secret) }
             busy = false
-            if let info = try? app.store?.lastSync(provider: p.id), info.channels > 0 {
-                result = S.s("set_b_loaded_channels", info.channels)
+            let info = try? app.store?.lastSync(provider: p.id)
+            let movies = (try? app.store?.vodCategories(provider: p.id, kind: .movie))?.reduce(0) { $0 + $1.count } ?? 0
+            let series = (try? app.store?.vodCategories(provider: p.id, kind: .series))?.reduce(0) { $0 + $1.count } ?? 0
+            let cats = (try? app.store?.liveCategories(provider: p.id))?.count ?? 0
+            if let info, info.channels + movies + series > 0, app.lastError == nil || !(app.lastError ?? "").hasPrefix(p.name + ":") {
+                result = "\(cats) categories, \(info.channels) channels, \(movies) movies, \(series) series, 0 hidden, \(info.skipped) skipped."
+                phone.stop()
                 focus = rows.firstIndex(of: .next) ?? 0
             } else {
                 error = app.lastError ?? "Nothing loaded"
-                app.remove(p)
+                if !isEdit { app.remove(p) } // no half-added playlist
             }
         }
     }

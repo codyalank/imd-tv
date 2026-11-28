@@ -1,66 +1,244 @@
 import SwiftUI
 import IMDKit
 
-/// Settings (being ported): Playlists for now.
+/// The Settings groups (ui/settings/SettingsScreen.kt SettingsGroup), minus what tvOS can't do, plus House TV's House.
+enum SettingsGroup: String, CaseIterable {
+    case PLAYLISTS, MEDIA_SERVERS, CHANNELS, EPG, VOD, PLAYBACK, APPEARANCE, BEHAVIOUR, HOUSE, SPORTS, BACKUP, ABOUT
+    var label: String {
+        switch self {
+        case .PLAYLISTS: S.s("set_b_group_playlists"); case .MEDIA_SERVERS: S.s("set_b_group_media_servers")
+        case .CHANNELS: S.s("set_b_group_channels"); case .EPG: S.s("set_b_group_epg"); case .VOD: S.s("set_b_group_vod")
+        case .PLAYBACK: S.s("set_b_group_playback"); case .APPEARANCE: S.s("set_b_group_appearance")
+        case .BEHAVIOUR: S.s("set_b_group_behaviour"); case .HOUSE: "House"; case .SPORTS: S.s("live_tab_sports")
+        case .BACKUP: S.s("set_b_group_backup"); case .ABOUT: S.s("set_b_group_about")
+        }
+    }
+}
+
+/// A page inside a group (the Android screen's page / playlist / server / sourcesOpen / syncOpen states).
+enum SettingsPage: Hashable {
+    enum Sub: Hashable { case appearanceApp, appearanceLive, appearanceVod, dateTime, parental, subtitles, channels }
+    case group(SettingsGroup)
+    case playlist(String)
+    case server(Provider.SourceType)
+    case epgSources
+    case epgSourcesOf(String)
+    case sync
+    case sub(Sub)
+    var key: String { "\(self)" }
+}
+
+/// Settings' own state: which group, which pages are open, the cursor on each page, confirmations, the add-server flows.
+@MainActor
+final class SettingsModel: ObservableObject {
+    @Published var group: SettingsGroup = .PLAYLISTS
+    @Published var inRows = false
+    @Published var stack: [SettingsPage] = [.group(.PLAYLISTS)]
+    @Published var focus: [String: String] = [:]
+    @Published var lastIndex: [String: Int] = [:]
+    /// The first row shown, per page.
+    @Published var scroll: [String: Int] = [:]
+    /// Rows waiting for a second OK ("Press OK again to delete").
+    @Published var confirm: Set<String> = []
+    @Published var notice: String?
+    /// Rows that show something under them (a QR code, the follower's master list).
+    @Published var open: Set<String> = []
+    @Published var chosenMaster: FoundSyncBox?
+    @Published var setupHint: SyncRole?
+    var flows: [Provider.SourceType: ServerAddFlow] = [:]
+    let epgPhone = PhoneFormHost()
+    private var started = false
+
+    var page: SettingsPage { stack.last ?? .group(group) }
+
+    func start(_ route: String?) {
+        guard !started else { return }
+        started = true
+        if let r = route, let g = SettingsGroup(rawValue: r.uppercased()) { group = g; stack = [.group(g)]; inRows = true }
+    }
+
+    func flow(_ t: Provider.SourceType, _ app: AppModel) -> ServerAddFlow {
+        if let f = flows[t] { return f }
+        let f = ServerAddFlow(t, app: app)
+        f.onChange = { [weak self] in self?.objectWillChange.send() }
+        flows[t] = f
+        return f
+    }
+
+    func say(_ s: String) {
+        notice = s
+        Task { try? await Task.sleep(nanoseconds: 3_000_000_000); if notice == s { notice = nil } }
+    }
+
+    func push(_ p: SettingsPage) { confirm = []; stack.append(p) }
+
+    /// Leaves the page on top; false on a group's own page.
+    func pop() -> Bool {
+        guard stack.count > 1 else { return false }
+        let gone = stack.removeLast()
+        leave(gone)
+        return true
+    }
+
+    func leave(_ p: SettingsPage) {
+        confirm = []
+        switch p {
+        case .server(let t): if let f = flows[t], !(f.step.map { if case .adding = $0 { return true }; return false } ?? false) { f.cancel() }
+        case .epgSourcesOf: epgPhone.stop(); open.remove("epg.phone")
+        default: break
+        }
+        open = open.filter { !$0.hasPrefix("about.") }
+    }
+
+    func selectGroup(_ g: SettingsGroup) {
+        guard g != group else { return }
+        for p in stack.reversed() { leave(p) }
+        group = g
+        stack = [.group(g)]
+        open = []; chosenMaster = nil; setupHint = nil
+    }
+}
+
 struct SettingsScreen: View {
+    @EnvironmentObject var app: AppModel
+    var body: some View { SettingsContent(guide: app.guide, sync: app.boxSync) }
+}
+
+private struct SettingsContent: View {
     @EnvironmentObject var app: AppModel
     @EnvironmentObject var state: AppState
     @EnvironmentObject var live: LiveModel
+    @ObservedObject var guide: AppGuide
+    @ObservedObject var sync: AppSync
+    @StateObject private var m = SettingsModel()
     @Environment(\.theme) private var theme
-    @State private var focus = 0
+
+    private var route: String? { if case .settings(let g) = state.top { return g }; return nil }
 
     var body: some View {
-        let ps = app.providers
+        let b = SettingsBuilder(app: app, m: m, state: state, live: live, guide: guide, sync: sync)
+        let page = m.page
+        let rows = b.rows(page)
+        let fi = focusIndex(rows, page)
+        let focusedId = fi.map { rows[$0].id }
         ZStack(alignment: .topLeading) {
-            theme.colors.vodBg.color.ignoresSafeArea()
-            VStack(alignment: .leading, spacing: 6.dp) {
-                Text(S.s("set_b_settings")).font(.inter(24, .semibold)).foregroundStyle(.white).padding(.bottom, 12.dp)
-                Text(S.s("set_a_page_playlists")).font(.inter(14, .semibold)).foregroundStyle(theme.colors.muted.color)
-                ForEach(Array(ps.enumerated()), id: \.element.id) { i, p in
-                    row(p.name + (p.id == app.current?.id ? "  ✓" : ""), detail(p), focus == i)
+            ThemeBackground()
+            HStack(alignment: .top, spacing: 32.dp) {
+                VStack(alignment: .leading, spacing: 4.dp) {
+                    Text(S.s("set_b_settings")).font(.inter(26, .semibold)).foregroundStyle(.white).padding(.bottom, 16.dp)
+                    ForEach(SettingsGroup.allCases, id: \.self) { g in
+                        let f = !m.inRows && g == m.group
+                        Text(g.label).font(.inter(15))
+                            .foregroundStyle(f ? Color.black : g == m.group ? .white : theme.colors.muted.color)
+                            .padding(.horizontal, 14.dp).padding(.vertical, 9.dp)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(RoundedRectangle(cornerRadius: 8.dp).fill(f ? Color.white : g == m.group ? Color(argb: 0x1FFFFFFF) : .clear))
+                    }
                 }
-                row(S.s("set_b_add_playlist"), "", focus == ps.count)
+                .frame(width: 260.dp)
+                // No focus engine, so no ScrollView: the page shows from row `first`, kept so the cursor stays in view.
+                let first = firstShown(rows, fi, page)
+                VStack(alignment: .leading, spacing: 6.dp) {
+                    if first == 0 {
+                        if case .group = page, sync.state.role == .FOLLOWER, let master = sync.state.master {
+                            Text(S.s("set_b_following", master.name)).font(.inter(14)).foregroundStyle(theme.colors.muted.color)
+                        }
+                        Text(b.title(page)).font(.inter(20)).foregroundStyle(.white).padding(.top, 6.dp).padding(.bottom, 18.dp)
+                    }
+                    ForEach(rows[first...]) { r in
+                        SettingRowView(row: r, focused: m.inRows && r.id == focusedId)
+                    }
+                }
+                .padding(.trailing, 72.dp)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .clipped()
             }
-            .padding(.horizontal, 48.dp).padding(.vertical, 28.dp)
+            .padding(48.dp)
+            if firstShown(rows, fi, page) == 0 {
+                Image("logo").resizable().scaledToFit().frame(width: 64.dp, height: 64.dp)
+                    .frame(maxWidth: .infinity, alignment: .trailing).padding(.top, 24.dp).padding(.trailing, 48.dp)
+            }
+            if let n = m.notice {
+                InfoBar(text: n).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom).padding(.bottom, 40.dp)
+            }
         }
-        .onKeys { e in
-            let n = ps.count + 1
+        .onAppear { m.start(route) }
+        .onKeys { e in key(e) }
+    }
+
+    /// Rough heights (dp) of rows, for keeping the cursor on screen (Compose's bringIntoView).
+    private func height(_ r: SRow) -> Double {
+        func lines(_ s: String, _ per: Int) -> Double { s.isEmpty ? 0 : Double(s.split(separator: "\n", omittingEmptySubsequences: false).reduce(0) { $0 + max(1, ($1.count + per - 1) / per) }) }
+        switch r.kind {
+        case .row: return 24 + 20 * min(2, lines(r.title, 60)) + 15 * min(3, lines(r.expl, 85)) + 6
+        case .note: return 18 * lines(r.title, 95) + 10
+        case .heading: return 34
+        case .qr: return 220
+        }
+    }
+
+    /// The first row shown: the stored one, moved just enough that the focused row fits (about 444 dp of pane).
+    private func firstShown(_ rows: [SRow], _ fi: Int?, _ page: SettingsPage) -> Int {
+        guard let fi, !rows.isEmpty else { return 0 }
+        let avail = 444.0
+        var first = min(m.scroll[page.key] ?? 0, fi)
+        func used(_ a: Int) -> Double { (a == 0 ? 56 : 0) + rows[a...min(fi + 1, rows.count - 1)].reduce(0) { $0 + height($1) } }
+        while first < fi, used(first) > avail { first += 1 }
+        // Notes right above the cursor's row come into view with it.
+        return first
+    }
+
+    private func focusIndex(_ rows: [SRow], _ page: SettingsPage) -> Int? {
+        let f = rows.indices.filter { rows[$0].focusable }
+        guard !f.isEmpty else { return nil }
+        if let id = m.focus[page.key], let i = rows.firstIndex(where: { $0.id == id }), rows[i].focusable { return i }
+        let k = min(m.lastIndex[page.key] ?? 0, f.count - 1)
+        return f[max(0, k)]
+    }
+
+    private func move(_ rows: [SRow], _ page: SettingsPage, _ d: Int) {
+        let f = rows.indices.filter { rows[$0].focusable }
+        guard !f.isEmpty else { return }
+        let cur = focusIndex(rows, page).flatMap { f.firstIndex(of: $0) } ?? 0
+        let n = min(max(cur + d, 0), f.count - 1)
+        m.focus[page.key] = rows[f[n]].id
+        m.lastIndex[page.key] = n
+        m.scroll[page.key] = firstShown(rows, f[n], page)
+        // Up past the top shows the title again.
+        if n == 0 { m.scroll[page.key] = 0 }
+    }
+
+    /// Keys: the rows are built again here (the handler outlives the render it was registered in).
+    private func key(_ e: KeyEvent) -> Bool {
+        let page = m.page
+        let rows = SettingsBuilder(app: app, m: m, state: state, live: live, guide: guide, sync: sync).rows(page)
+        let groups = SettingsGroup.allCases
+        if !m.inRows {
             switch e.key {
-            case .up: if e.isDown { focus = max(0, focus - 1) }
-            case .down: if e.isDown { focus = min(n - 1, focus + 1) }
-            case .select:
-                if e.isLongOk, ps.indices.contains(focus) {
-                    let p = ps[focus]
-                    Menus.shared.show(MenuSpec(title: p.name, items: [
-                        .init(label: S.s("set_b_use_playlist")) { app.select(p); live.reload(); Menus.shared.close() },
-                        .init(label: S.s("set_b_update_now")) { Menus.shared.close(); Task { await app.sync(p); live.reload() } },
-                        .init(label: S.s("set_b_delete")) { app.remove(p); live.reload(); Menus.shared.close() },
-                    ]))
-                } else if !e.isDown && e.repeatCount == 0 {
-                    if focus == ps.count { state.push(.setup(editId: nil)) }
-                    else { app.select(ps[focus]); live.reload() }
-                }
+            case .up: if e.isDown, let i = groups.firstIndex(of: m.group), i > 0 { m.selectGroup(groups[i - 1]) }
+            case .down: if e.isDown, let i = groups.firstIndex(of: m.group), i < groups.count - 1 { m.selectGroup(groups[i + 1]) }
+            case .right: if e.isDown { m.inRows = true }
+            case .select: if !e.isDown { m.inRows = true }
             case .back: if e.isDown { state.back() }
+            case .left: break
             default: return false
             }
             return true
         }
-    }
-
-    private func row(_ title: String, _ sub: String, _ f: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 2.dp) {
-            Text(title).font(.inter(16)).foregroundStyle(f ? Color.black : .white)
-            if !sub.isEmpty { Text(sub).font(.inter(12)).foregroundStyle(f ? Color.black.opacity(0.7) : theme.colors.muted.color) }
+        let fi = focusIndex(rows, page)
+        let row = fi.map { rows[$0] }
+        switch e.key {
+        case .up: if e.isDown { move(rows, page, -1) }
+        case .down: if e.isDown { move(rows, page, 1) }
+        case .left:
+            if e.isDown { if let s = row?.step { s(-1) } else if e.repeatCount == 0 { m.inRows = false } }
+        case .right: if e.isDown, let s = row?.step { s(1) }
+        case .select:
+            if !e.isDown, let row, row.enabled, !row.busy || row.toggle != nil { row.ok?() }
+        case .back:
+            if e.isDown { if !m.pop() { m.inRows = false } }
+        default: return false
         }
-        .padding(.horizontal, 14.dp).padding(.vertical, 8.dp)
-        .frame(width: 560.dp, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 8.dp).fill(f ? Color.white : Color(argb: 0x1AFFFFFF)))
-    }
-
-    private func detail(_ p: Provider) -> String {
-        var s = p.type == .xtream ? "Xtream · \(p.server)" : p.type.rawValue.uppercased()
-        if let info = try? app.store?.lastSync(provider: p.id) { s += " · \(info.channels) channels" }
-        if app.syncing.contains(p.id) { s += " · updating…" }
-        return s
+        return true
     }
 }
