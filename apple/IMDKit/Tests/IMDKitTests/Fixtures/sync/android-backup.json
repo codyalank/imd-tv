@@ -1,0 +1,270 @@
+{
+    "version": 1,
+    "playlists": [
+        {
+            "name": "Main",
+            "type": "XTREAM",
+            "url": "http://h",
+            "userAgent": "UA",
+            "streamFormat": "TS",
+            "nameStrip": "UK|",
+            "epgSources": [
+                {
+                    "url": null,
+                    "name": null,
+                    "priority": 0,
+                    "offsetMinutes": 60
+                },
+                {
+                    "url": "http://guide/uk.xml",
+                    "name": "UK guide",
+                    "priority": 1,
+                    "offsetMinutes": 0
+                }
+            ],
+            "categories": [
+                {
+                    "kind": "LIVE",
+                    "remoteId": "5",
+                    "hidden": true,
+                    "sortOrder": 2,
+                    "pinned": false,
+                    "sortBy": "PLAYLIST",
+                    "parentalLock": false
+                },
+                {
+                    "kind": "LIVE",
+                    "remoteId": "6",
+                    "hidden": false,
+                    "sortOrder": 1,
+                    "pinned": true,
+                    "sortBy": "MANUAL",
+                    "parentalLock": true
+                }
+            ],
+            "groups": [
+                {
+                    "name": "Mine",
+                    "sortOrder": 0,
+                    "channels": [
+                        "3",
+                        "1"
+                    ],
+                    "placement": "TOP",
+                    "sortBy": "MANUAL"
+                }
+            ],
+            "favourites": [
+                {
+                    "kind": "LIVE",
+                    "remoteId": "2"
+                }
+            ],
+            "categoryStrip": "UK|",
+            "progress": [
+                {
+                    "kind": "MOVIE",
+                    "remoteId": "m1",
+                    "episode": "",
+                    "positionMs": 90000,
+                    "durationMs": 7200000,
+                    "updatedAt": 1795891006123,
+                    "completed": false
+                }
+            ],
+            "channelOrder": [
+                {
+                    "category": "5",
+                    "channels": [
+                        "2",
+                        "1"
+                    ]
+                }
+            ],
+            "contentOff": "",
+            "enabled": true,
+            "channelNumbers": [
+                {
+                    "channel": "1",
+                    "number": 101
+                }
+            ],
+            "lockedChannels": [
+                "3"
+            ],
+            "hiddenChannels": [
+                "2"
+            ],
+            "channelEdits": [
+                {
+                    "channel": "1",
+                    "name": "BBC 1",
+                    "offsetMinutes": 30,
+                    "logo": "https://logos/bbc1.png"
+                },
+                {
+                    "channel": "3",
+                    "name": null,
+                    "offsetMinutes": null,
+                    "logo": null
+                }
+            ],
+            "merges": [
+                {
+                    "member": "3",
+                    "head": "1"
+                }
+            ],
+            "mergeOn": true,
+            "guideLinks": [
+                {
+                    "channel": "1",
+                    "source": "own:0",
+                    "xmltvId": "bbc1.uk"
+                },
+                {
+                    "channel": "3",
+                    "source": "",
+                    "xmltvId": ""
+                }
+            ]
+        },
+        {
+            "name": "Family",
+            "type": "M3U",
+            "url": "http://h/get.php?username=~iptvu~&password=~iptvp~&type=m3u_plus",
+            "userAgent": null,
+            "streamFormat": "HLS",
+            "nameStrip": "",
+            "epgSources": [],
+            "categories": [],
+            "groups": [],
+            "favourites": [],
+            "categoryStrip": "",
+            "progress": [],
+            "channelOrder": [],
+            "contentOff": "MOVIE",
+            "enabled": false,
+            "channelNumbers": [],
+            "lockedChannels": [],
+            "hiddenChannels": [],
+            "channelEdits": [],
+            "merges": [],
+            "mergeOn": false,
+            "guideLinks": []
+        }
+    ],
+    "settings": {
+        "theme": "LIQUID_GLASS",
+        "themeColour": "TEAL",
+        "autoplayOnScroll": false,
+        "audioDecoder": "SOFTWARE",
+        "lastChannelOnStart": true,
+        "confirmExit": false,
+        "startOnBoot": false,
+        "epgUpdateIntervalHours": 12,
+        "epgUpdateOnStart": false,
+        "epgUpdateOnPlaylistChange": true,
+        "epgDaysToKeep": 3,
+        "epgPastDays": 1,
+        "matchTvLanguage": false,
+        "logoOrder": [
+            "PLAYLIST",
+            "OPEN_SOURCE"
+        ],
+        "guideOrder": [
+            "PLAYLIST",
+            "USER",
+            "OPEN_SOURCE"
+        ],
+        "borrowSiblingGuide": true,
+        "hideHeaderChannels": false,
+        "showDateTime": true,
+        "showPing": false,
+        "subtitlesOn": true,
+        "subtitleLanguage": "fr",
+        "recordingOn": true,
+        "recordTo": "SMB",
+        "startEarlyMin": 2,
+        "endLateMin": 10,
+        "keepAwake": true,
+        "smbServer": "nas-box",
+        "smbShare": "tv",
+        "smbFolder": "rec",
+        "smbUser": "me",
+        "playlistUpdateHours": 24,
+        "sportsTab": true,
+        "sports": [
+            "soccer",
+            "football",
+            "basketball",
+            "hockey",
+            "rugby",
+            "cricket",
+            "racing",
+            "golf",
+            "mma"
+        ],
+        "sportsSport": "soccer",
+        "sportsLeagues": [
+            "soccer/eng.1"
+        ],
+        "sportsTeams": [
+            "soccer:362:Aston Villa"
+        ],
+        "sportsPreviewFade": true,
+        "sportsTeamResults": false,
+        "sportsFocusPreview": true,
+        "guideRows": 7,
+        "multiLineGuide": true,
+        "zapLeftRight": true,
+        "dpadKeys": "LEFT=GUIDE",
+        "backToFullScreen": true,
+        "backToCategories": false,
+        "showChannelNumbers": false,
+        "clock24h": false,
+        "playerClock": false,
+        "playerClockMode": "LIVE",
+        "showDate": false,
+        "themeLooks": {
+            "CELESTIAL_GLASS": "TEAL;true;7;MEDIUM;false"
+        },
+        "guidesOff": [
+            "https://g/ie1.xml.gz"
+        ],
+        "liveSubtitlesOn": true,
+        "videoAspect": "FILL",
+        "vodTwoRows": true,
+        "titleSize": "MEDIUM",
+        "vodTitleSize": "SMALL",
+        "epgTextSize": "XLARGE",
+        "guideLogos": false,
+        "guideDisplay": "BOTH",
+        "vodSort": "AZ",
+        "parentalOn": true,
+        "parentalPin": "pinhash",
+        "parentalWord": "wordhash",
+        "ageLimit": "A15",
+        "unlockFor": "PROGRAMME",
+        "catchUpOn": true,
+        "holdBackOther": true,
+        "guideTimeoutMin": 5,
+        "favouritesSortBy": "AZ",
+        "showRecent": true,
+        "railHoldJump": true,
+        "wideGuideNames": false,
+        "markPlaying": true,
+        "headerSize": "SMALL",
+        "previewFade": false,
+        "themeDark": true,
+        "guideKinds": [
+            "OPEN_SOURCE",
+            "PLAYLIST",
+            "USER"
+        ],
+        "removeNameSymbols": true,
+        "mergeChannels": true,
+        "mergeAcross": false,
+        "mergeBy": "LATENCY"
+    }
+}

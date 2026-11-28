@@ -9,6 +9,9 @@ packages:
     path: IMDKit
   HouseChannelKit:
     path: HouseChannelKit
+  MPVKit:
+    url: https://github.com/mpvkit/MPVKit
+    exactVersion: 1.1.0-n9.0.2
 settings:
   base:
     SWIFT_VERSION: "5.0"
@@ -25,6 +28,8 @@ targets:
     dependencies:
       - package: IMDKit
       - package: HouseChannelKit
+      - package: MPVKit
+        product: MPVKit-GPL
     info:
       path: HouseTV/Info.plist
       properties:
@@ -34,6 +39,7 @@ targets:
         UIRequiredDeviceCapabilities: [arm64]
         UIUserInterfaceStyle: Dark
         UILaunchScreen: {}
+        UIAppFonts: [Inter.ttf]
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         NSLocalNetworkUsageDescription: House TV connects to your playlists, media servers and the House Channel relay on your home network.

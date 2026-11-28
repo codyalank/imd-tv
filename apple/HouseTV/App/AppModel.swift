@@ -12,7 +12,9 @@ final class AppModel: ObservableObject {
     @Published private(set) var revision = 0
 
     let store: CatalogueStore?
+    let user = UserStore()
     let defaults = UserDefaults.standard
+    @Published private(set) var settings = AppSettings()
 
     init() {
         // tvOS: Caches is the only place with room for a catalogue; it may be purged, and a resync rebuilds it.
@@ -20,9 +22,23 @@ final class AppModel: ObservableObject {
         do { store = try CatalogueStore(path: caches.appendingPathComponent("catalogue.db").path) }
         catch { NSLog("HouseTV: catalogue store failed: %@", "\(error)"); store = nil; lastError = "Couldn't open the catalogue: \(error)" }
         if let d = defaults.data(forKey: "providers"), let p = try? JSONDecoder().decode([Provider].self, from: d) { providers = p }
+        if let d = defaults.data(forKey: "settings") {
+            do { settings = try JSONDecoder().decode(AppSettings.self, from: d) } catch { NSLog("HouseTV: settings unreadable, defaults used: %@", "\(error)") }
+        }
+        use24Hour = settings.clock24h
+        catchUpOn = settings.catchUpOn
         currentId = defaults.string(forKey: "currentProvider") ?? providers.first?.id
         provisionFromLaunchArguments()
-        Task { await syncStale() }
+    }
+
+    func updateSettings(_ f: (inout AppSettings) -> Void) {
+        var s = settings
+        f(&s)
+        guard s != settings else { return }
+        settings = s
+        use24Hour = s.clock24h
+        catchUpOn = s.catchUpOn
+        do { defaults.set(try JSONEncoder().encode(s), forKey: "settings") } catch { NSLog("HouseTV: settings not saved: %@", "\(error)") }
     }
 
     var current: Provider? { providers.first { $0.id == currentId } ?? providers.first }
@@ -81,6 +97,15 @@ final class AppModel: ObservableObject {
     }
 
     func login(for p: Provider) -> Login? { secret(p)?.login }
+
+    func userIsFavourite(_ key: String) -> Bool { user.isFavourite(key) }
+
+    /// House TV: the House tab and "Watch on the whole house" (Settings › House).
+    var houseOn: Bool { defaults.object(forKey: "house.enabled") as? Bool ?? true }
+
+    func watchOnHouse(_ ch: LiveChannel, vm: LiveModel, state: AppState) {
+        NSLog("HouseTV: watch on house: not wired yet")
+    }
 
     /// Developer provisioning: `-provision <base64 JSON>` as a launch argument (simulator / devicectl),
     /// `{"name","type":"xtream"|"m3u","server","username","password","url","format":"hls"|"ts"}`. Added once per name.

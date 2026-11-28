@@ -1,0 +1,118 @@
+import SwiftUI
+import IMDKit
+
+/// The app's frame (MainActivity.setContent): theme, screens, menus over everything, and the one key surface.
+struct RootView: View {
+    @EnvironmentObject var app: AppModel
+    @EnvironmentObject var state: AppState
+    @EnvironmentObject var live: LiveModel
+    @ObservedObject var menus = Menus.shared
+
+    private var theme: Theme {
+        Theme(id: app.settings.theme, colors: colorsOf(app.settings.theme, app.settings.themeColour, dark: app.settings.themeDark))
+    }
+
+    private var tabs: [Tab] { visibleTabs(sportsOn: app.settings.sportsTab, houseOn: app.houseOn) }
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            KeySurface().ignoresSafeArea()
+            screen
+                .frame(width: 960.dp, height: 540.dp)
+                .clipped()
+                .allowsHitTesting(false)
+            MenuLayer().allowsHitTesting(false)
+            if state.exitHint {
+                InfoBar(text: S.s("live_exit_hint", "↩")).frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 40.dp)
+            }
+        }
+        .ignoresSafeArea()
+        .environment(\.theme, theme)
+        .onKeys { e in rootKey(e) }
+        .onAppear { start() }
+    }
+
+    @ViewBuilder private var screen: some View {
+        switch state.top {
+        case .loading: Color.clear
+        case .setup: SetupScreen()
+        case .settings: SettingsScreen()
+        case .live: LiveGuideScreen(vm: live, nav: AnyView(nav), onFullScreen: fullScreen)
+        case .player(let title, let isLive): PlayerScreen(title: title, vm: isLive ? live : nil)
+        case .house: HouseScreen()
+        default: PlaceholderScreen(nav: AnyView(nav))
+        }
+    }
+
+    private var nav: some View {
+        TopNav(tabs: tabs, selected: state.tab, focusedTab: state.menuFocused ? tabs[min(state.menuIndex, tabs.count - 1)] : nil,
+               showClock: app.settings.showDateTime, showDate: app.settings.showDate)
+    }
+
+    private func fullScreen(_ ch: LiveChannel) {
+        live.preview(ch)
+        live.watched(ch)
+        state.playFullScreen(ch.name, live: true)
+    }
+
+    private func start() {
+        Menus.shared.close()
+        if app.providers.isEmpty { state.stack = [.setup(editId: nil)]; return }
+        live.reload()
+        Task { await app.syncStale(); live.reload() }
+        if app.settings.lastChannelOnStart, let ch = live.lastChannel() {
+            state.stack = [.live]
+            live.startOn(ch)
+            state.playFullScreen(ch.name, live: true)
+        } else {
+            state.stack = [.live]
+        }
+    }
+
+    /// Keys nobody above took: the menu bar and Back (MainActivity's BackHandler).
+    private func rootKey(_ e: KeyEvent) -> Bool {
+        if state.menuFocused {
+            switch e.key {
+            case .left: if e.isDown { state.menuIndex = max(0, state.menuIndex - 1) }; return true
+            case .right: if e.isDown { state.menuIndex = min(tabs.count - 1, state.menuIndex + 1) }; return true
+            case .down: if e.isDown { state.menuFocused = false }; return true
+            case .select:
+                if !e.isDown {
+                    let t = tabs[min(state.menuIndex, tabs.count - 1)]
+                    state.selectTab(t)
+                    state.menuFocused = t == .LIVE ? false : state.menuFocused
+                }
+                return true
+            case .up: return true
+            default: break
+            }
+        }
+        if e.key == .back && e.isDown {
+            if state.back() { return true }
+            switch rootBack(state.top, menuFocused: state.menuFocused, hintShowing: state.exitHint, confirmExit: app.settings.confirmExit) {
+            case .focusMenu: state.menuFocused = true; state.menuIndex = tabs.firstIndex(of: state.tab) ?? 0; return true
+            case .showHint:
+                state.exitHint = true
+                Task { try? await Task.sleep(nanoseconds: 3_000_000_000); state.exitHint = false }
+                return true
+            case .exit:
+                MediaPlayer.shared.stop()
+                return false // to the system: Home
+            }
+        }
+        return false
+    }
+}
+
+struct PlaceholderScreen: View {
+    let nav: AnyView
+    @EnvironmentObject var state: AppState
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            ThemeBackground()
+            nav.padding(.leading, 24.dp).padding(.top, 22.dp)
+            Text("\(state.tab.label) — coming next").font(.inter(16)).foregroundStyle(.white).padding(.leading, 24.dp).padding(.top, 100.dp)
+        }
+    }
+}
