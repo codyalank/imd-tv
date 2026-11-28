@@ -122,10 +122,55 @@ public protocol PlaylistSource: Sendable {
     func epgUrls() -> [String]
     /// Malformed entries dropped while reading the source (call after the lists).
     func skipped() async throws -> Int
+
+    /// Media servers: one library's (category's) titles, all of them or, with `since` (epoch ms), only those added or
+    /// changed since then. `fetched` gets (titles so far, the library's total or nil). nil = not supported: sync uses movies().
+    func moviesIn(category: String, since: Int64?, fetched: @escaping @Sendable (Int, Int?) -> Void) async throws -> LibraryPage<Movie>?
+    func seriesIn(category: String, since: Int64?, fetched: @escaping @Sendable (Int, Int?) -> Void) async throws -> LibraryPage<Series>?
+    /// Media servers: what the account is part-way through on the server itself, for Continue watching.
+    func resumePoints() async throws -> [ResumePoint]
+    /// Media servers: tell the server where this title was left. Others: nothing.
+    func reportProgress(_ p: ProgressReport) async throws
+    /// Media servers: subtitle files kept beside movie/episode `id`, for the player to side-load.
+    func subtitles(id: String) async throws -> [SideSubtitle]
 }
 
 public extension PlaylistSource {
     func skipped() async throws -> Int { 0 }
+    func moviesIn(category: String, since: Int64?, fetched: @escaping @Sendable (Int, Int?) -> Void) async throws -> LibraryPage<Movie>? { nil }
+    func seriesIn(category: String, since: Int64?, fetched: @escaping @Sendable (Int, Int?) -> Void) async throws -> LibraryPage<Series>? { nil }
+    func resumePoints() async throws -> [ResumePoint] { [] }
+    func reportProgress(_ p: ProgressReport) async throws {}
+    func subtitles(id: String) async throws -> [SideSubtitle] { [] }
+}
+
+/// An external subtitle file: `url` may hold PASS_TOKEN (the player puts the login back); `language` ISO code or nil.
+public struct SideSubtitle: Equatable, Sendable {
+    public var url: String, mime: String, language: String?, label: String?
+    public init(url: String, mime: String, language: String?, label: String?) { self.url = url; self.mime = mime; self.language = language; self.label = label }
+}
+
+/// Where a movie (`episode` "") or episode of series `remoteId` was left: `watched`, or `positionMs` (0 and not watched = forget it).
+public struct ProgressReport: Equatable, Sendable {
+    public var kind: Kind, remoteId: String, episode: String, positionMs: Int64, durationMs: Int64, watched: Bool, title: String, poster: String?
+    public init(kind: Kind, remoteId: String, episode: String, positionMs: Int64, durationMs: Int64, watched: Bool, title: String, poster: String?) {
+        self.kind = kind; self.remoteId = remoteId; self.episode = episode; self.positionMs = positionMs; self.durationMs = durationMs
+        self.watched = watched; self.title = title; self.poster = poster
+    }
+}
+
+/// A part-watched movie (`episode` "") or episode of series `remoteId`, as the server last saw it (`at` epoch ms).
+public struct ResumePoint: Equatable, Sendable {
+    public var kind: Kind, remoteId: String, episode: String, positionMs: Int64, durationMs: Int64, at: Int64
+    public init(kind: Kind, remoteId: String, episode: String, positionMs: Int64, durationMs: Int64, at: Int64) {
+        self.kind = kind; self.remoteId = remoteId; self.episode = episode; self.positionMs = positionMs; self.durationMs = durationMs; self.at = at
+    }
+}
+
+/// A library's titles; `changesOnly` = only those changed since the asked time, out of `total` the library holds now.
+public struct LibraryPage<T: Sendable>: Sendable {
+    public var items: [T], total: Int, changesOnly: Bool
+    public init(items: [T], total: Int, changesOnly: Bool) { self.items = items; self.total = total; self.changesOnly = changesOnly }
 }
 
 /// An error whose message is meant for the screen.

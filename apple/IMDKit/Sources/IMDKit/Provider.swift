@@ -3,7 +3,11 @@ import Foundation
 /// A saved playlist. The login (Xtream user/password, or a whole M3U link that may carry one) is NOT stored
 /// here: the app keeps it in the Keychain under `id`.
 public struct Provider: Codable, Equatable, Identifiable, Sendable {
-    public enum SourceType: String, Codable, Sendable, CaseIterable { case xtream, m3u }
+    public enum SourceType: String, Codable, Sendable, CaseIterable {
+        case xtream, m3u, stalker, plex, jellyfin, stremio, emby, smb
+        /// Added under Settings › Media servers: Movies + Series only.
+        public var mediaServer: Bool { [.plex, .jellyfin, .stremio, .emby, .smb].contains(self) }
+    }
     public var id: String
     public var name: String
     public var type: SourceType
@@ -34,6 +38,8 @@ public func makeSource(_ p: Provider, _ secret: ProviderSecret, session: URLSess
     case .xtream:
         guard let login = secret.login, !p.server.isEmpty else { throw SourceError(.invalidLogin, "Server, username and password are needed") }
         return XtreamSource(baseUrl: p.server, login: login, format: p.format, http: http)
+    case .stalker, .plex, .jellyfin, .stremio, .emby, .smb:
+        throw SourceError(.badResponse, "\(p.type.rawValue) isn't wired up yet")
     case .m3u:
         guard let s = secret.url, let url = URL(string: s.trimmingCharacters(in: .whitespacesAndNewlines)), url.scheme != nil else {
             throw SourceError(.badResponse, "That playlist link doesn't look right")
