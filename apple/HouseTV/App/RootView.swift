@@ -41,6 +41,8 @@ struct RootView: View {
         case .live: LiveGuideScreen(vm: live, nav: AnyView(nav), onFullScreen: fullScreen)
         case .player(let title, let isLive): PlayerScreen(title: title, vm: isLive ? live : nil)
         case .house: HouseScreen()
+        case .vod: VodHomeScreen(nav: AnyView(nav))
+        case .detail(let ref): VodDetailScreen(ref: ref).id(ref)
         default: PlaceholderScreen(nav: AnyView(nav))
         }
     }
@@ -63,6 +65,9 @@ struct RootView: View {
         live.reload()
         if let ch = live.devTestPlay() { state.stack = [.live]; state.playFullScreen(ch.name, live: true); return }
         Task { await app.syncStale(); live.reload() }
+        // House TV: open straight into House when its settings say so (Android AppViewModel openOnStart); it wins
+        // over starting on the last channel.
+        if app.houseOn && HousePrefs().openOnStart { state.stack = [.live]; state.selectTab(.HOUSE); return }
         if app.settings.lastChannelOnStart, let ch = live.lastChannel() {
             state.stack = [.live]
             live.startOn(ch)

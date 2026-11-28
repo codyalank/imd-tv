@@ -1,0 +1,150 @@
+import SwiftUI
+import IMDKit
+
+// Shared pieces of the Movies/Series screens (VodScreens.kt): poster, backdrop, hero, buttons, chips.
+
+/// A poster card; `item` nil = a placeholder while its row loads. `progress` 0–1 draws a watched-so-far bar.
+struct VodPoster: View {
+    let item: VodTitle?
+    var focused = false
+    var height: Double = 165
+    var progress: Double? = nil
+    var caption = false
+    @EnvironmentObject var app: AppModel
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let w = height * 2 / 3
+        let scale = app.settings.vodTitleSize.scale
+        VStack(alignment: .leading, spacing: 0) {
+            ZStack(alignment: .bottomLeading) {
+                theme.colors.vodCard.color
+                if let item {
+                    Text(item.name).font(.inter(11 * scale, .bold)).foregroundStyle(.white).lineLimit(3).padding(7.dp)
+                    if item.poster != nil {
+                        RemoteImage(url: item.poster, fill: true) { Color.clear }
+                            .frame(width: w.dp, height: height.dp).clipped()
+                    }
+                    if let progress { ProgressLine(fraction: progress) }
+                }
+            }
+            .frame(width: w.dp, height: height.dp)
+            .clipShape(RoundedRectangle(cornerRadius: 6.dp))
+            .padding(3.dp)
+            .overlay(RoundedRectangle(cornerRadius: 8.dp).strokeBorder(focused ? Color.white : .clear, lineWidth: 2.dp))
+            .scaleEffect(focused ? 1.06 : 1)
+            if caption, let item {
+                Text(item.name).font(.inter(12 * scale)).foregroundStyle(.white).lineLimit(2).padding(.leading, 3.dp).padding(.top, 6.dp)
+            }
+        }
+        .frame(width: (w + 6).dp, alignment: .leading)
+        .animation(.easeOut(duration: 0.12), value: focused)
+    }
+}
+
+/// The accent bar along a card's bottom: how far it was watched.
+struct ProgressLine: View {
+    let fraction: Double
+    @Environment(\.theme) private var theme
+    var body: some View {
+        GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Rectangle().fill(Color(argb: 0x66FFFFFF))
+                Rectangle().fill(theme.colors.accent.color).frame(width: g.size.width * min(max(fraction, 0), 1))
+            }
+        }
+        .frame(height: 3.dp)
+    }
+}
+
+/// The focused title's backdrop, top right, faded into the page on its left and bottom.
+struct VodBackdrop: View {
+    let url: String?
+    @Environment(\.theme) private var theme
+    var body: some View {
+        let bg = theme.colors.vodBg
+        ZStack {
+            if let url { RemoteImage(url: url, fill: true) { Color.clear }.frame(width: 700.dp, height: 410.dp).clipped() }
+            LinearGradient(stops: [.init(color: bg.color, location: 0), .init(color: bg.alpha(0.85).color, location: 0.22),
+                                   .init(color: bg.alpha(0.2).color, location: 0.6), .init(color: .clear, location: 1)],
+                           startPoint: .leading, endPoint: .trailing)
+            LinearGradient(stops: [.init(color: .clear, location: 0.45), .init(color: bg.alpha(0.6).color, location: 0.75),
+                                   .init(color: bg.color, location: 1)], startPoint: .top, endPoint: .bottom)
+        }
+        .frame(width: 700.dp, height: 410.dp)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+    }
+}
+
+/// "%.1f" rating, "2h 5m" duration and the rest of the line under a title.
+struct VodMeta: View {
+    let item: VodTitle
+    let detail: VodDetail?
+    var extra: String? = nil
+    var resolution: String? = nil
+    @Environment(\.theme) private var theme
+    var body: some View {
+        let c = Color(argb: 0xFFDDDDDD)
+        HStack(spacing: 8.dp) {
+            if let y = item.year { Text(String(y)).font(.inter(12)).foregroundStyle(c) }
+            if let extra { Text(extra).font(.inter(12)).foregroundStyle(c) }
+            if let resolution { Badge(text: resolution) }
+            if let d = detail?.durationSecs, d > 0 { Text(duration(Int64(d) * 1000)).font(.inter(12)).foregroundStyle(c) }
+            if let r = item.rating, r > 0 { Text("★ " + String(format: "%.1f", r)).font(.inter(12)).foregroundStyle(theme.colors.accent.color) }
+            if let g = detail?.genre { Text(g.replacingOccurrences(of: ", ", with: " · ")).font(.inter(12)).foregroundStyle(c).lineLimit(1) }
+        }
+        .padding(.top, 11.dp)
+    }
+}
+
+struct VodHero: View {
+    let item: VodTitle
+    let detail: VodDetail?
+    var extra: String? = nil
+    var titleLines = 2
+    var resolution: String? = nil
+    @EnvironmentObject var app: AppModel
+    var body: some View {
+        let scale = app.settings.vodTitleSize.scale
+        VStack(alignment: .leading, spacing: 0) {
+            Text(item.name).font(.inter(40 * scale, .heavy)).foregroundStyle(.white).lineLimit(titleLines)
+                .lineSpacing(2.dp).fixedSize(horizontal: false, vertical: true)
+            VodMeta(item: item, detail: detail, extra: extra, resolution: resolution)
+            if let plot = detail?.plot {
+                Text(plot).font(.inter(12.5)).lineSpacing(3.dp).foregroundStyle(Color(argb: 0xFFD6D6D6)).lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true).padding(.top, 10.dp)
+            }
+        }
+    }
+}
+
+/// Detail page button (Btn).
+struct VodButton: View {
+    let text: String
+    let focused: Bool
+    var body: some View {
+        Text(text).font(.inter(12, .semibold)).foregroundStyle(focused ? .black : .white).lineLimit(1).fixedSize()
+            .padding(.horizontal, 16.dp).padding(.vertical, 8.dp)
+            .background(RoundedRectangle(cornerRadius: 6.dp).fill(focused ? Color.white : Color(argb: 0x1FFFFFFF)))
+            .scaleEffect(focused ? 1.05 : 1)
+    }
+}
+
+/// Small label over an episode thumbnail.
+struct VodChip: View {
+    let text: String
+    var body: some View {
+        Text(text).font(.inter(9, .bold)).foregroundStyle(.white)
+            .padding(.horizontal, 5.dp).padding(.vertical, 1.5.dp)
+            .background(RoundedRectangle(cornerRadius: 3.dp).fill(Color(argb: 0x99000000)))
+            .padding(7.dp)
+    }
+}
+
+/// Minimal scroll that keeps item `index` (each `item` wide, `gap` apart) inside `visible`, from `current`.
+func keepInView(_ current: CGFloat, index: Int, item: CGFloat, gap: CGFloat, visible: CGFloat) -> CGFloat {
+    let x = CGFloat(index) * (item + gap)
+    if x < current { return x }
+    if x + item > current + visible { return x + item - visible }
+    return current
+}

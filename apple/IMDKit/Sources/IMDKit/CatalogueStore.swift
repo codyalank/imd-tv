@@ -22,6 +22,7 @@ public final class CatalogueStore: @unchecked Sendable {
                 PRAGMA user_version = \(Self.version);
                 """)
         }
+        try Self.createVodTables(db)
     }
 
     public struct SyncInfo: Equatable, Sendable { public var at: Date; public var channels: Int; public var skipped: Int }
@@ -100,5 +101,6 @@ public final class CatalogueStore: @unchecked Sendable {
             try db.run("DELETE FROM channel WHERE provider=?", [p])
             try db.run("DELETE FROM sync WHERE provider=?", [p])
         }
+        try removeVod(provider: provider)
     }
 }

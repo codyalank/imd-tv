@@ -30,6 +30,7 @@ final class AppModel: ObservableObject {
         catchUpOn = settings.catchUpOn
         currentId = defaults.string(forKey: "currentProvider") ?? providers.first?.id
         provisionFromLaunchArguments()
+        HousePrefs.provisionFromLaunchArguments()
     }
 
     func updateSettings(_ f: (inout AppSettings) -> Void) {
@@ -86,6 +87,7 @@ final class AppModel: ObservableObject {
             lastError = nil
             revision += 1
             await refreshGuide(p, source: source, force: true)
+            await syncVod(p, source: source)
         } catch {
             NSLog("HouseTV: sync %@ failed: %@", p.name, "\(error)")
             lastError = "\(p.name): \(error.localizedDescription)"
@@ -97,7 +99,10 @@ final class AppModel: ObservableObject {
         for p in providers {
             let last = try? store?.lastSync(provider: p.id)
             if last == nil || Date().timeIntervalSince(last!.at) > 12 * 3600 { await sync(p) }
-            else if let secret = secret(p), let source = try? makeSource(p, secret) { await refreshGuide(p, source: source, force: false) }
+            else if let secret = secret(p), let source = try? makeSource(p, secret) {
+                await refreshGuide(p, source: source, force: false)
+                await syncVodIfMissing(p, source: source)
+            }
         }
     }
 
@@ -114,8 +119,18 @@ final class AppModel: ObservableObject {
     /// House TV: the House tab and "Watch on the whole house" (Settings › House).
     var houseOn: Bool { defaults.object(forKey: "house.enabled") as? Bool ?? true }
 
+    /// The House Channel relay ingests `ch` for every room (any playlist channel, not only the relay's own list), with
+    /// the full link, login filled in; then House opens (Android LiveViewModel.watchOnHouse).
     func watchOnHouse(_ ch: LiveChannel, vm: LiveModel, state: AppState) {
-        NSLog("HouseTV: watch on house: not wired yet")
+        guard let req = vm.request(for: ch) else { return }
+        Task {
+            if let err = await sendToHouse(name: ch.name, url: req.url) {
+                Menus.shared.show(MenuSpec(title: "House Channel: \(err)", items: [.init(label: "OK") { Menus.shared.close() }]))
+            } else {
+                MediaPlayer.shared.stop()
+                state.selectTab(.HOUSE)
+            }
+        }
     }
 
     /// Developer provisioning: `-provision <base64 JSON>` as a launch argument (simulator / devicectl),
