@@ -273,6 +273,15 @@ class StremioAddFlow(c: AppContainer, scope: CoroutineScope) : ServerAddFlow(c, 
         val s = step.value as? ServerStep.SignIn ?: return
         launchStep {
             step.value = ServerStep.Working(R.string.set_b_jf_connecting)
+            // House TV: an add-on address in the email box (AIOStreams' manifest link) needs no account or password.
+            if (org.imdtv.iptvtv.data.source.isAddonList(s.user)) {
+                val cats = try { auth.catalogs(auth.addonsAt(s.user)) } catch (e: org.imdtv.iptvtv.data.source.StremioException) {
+                    step.value = s.copy(error = e.uiText(c.appContext) ?: e.text); return@launchStep
+                }
+                if (cats.isEmpty()) { step.value = ServerStep.Failed(c.appContext.getString(R.string.set_b_stremio_no_catalogs)); return@launchStep }
+                libraries("Stremio add-ons", cats, ProviderType.STREMIO, "addons:" + s.user.trim().hashCode(), "", s.user.trim())
+                return@launchStep
+            }
             val key = try { auth.withPassword(s.user.trim(), s.password) } catch (e: org.imdtv.iptvtv.data.source.StremioException) {
                 step.value = s.copy(error = e.uiText(c.appContext) ?: e.text); return@launchStep // try again, email kept
             }

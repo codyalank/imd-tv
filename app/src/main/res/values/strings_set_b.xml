@@ -361,7 +361,7 @@
     <string name="set_b_stremio_add_expl">Movies and series from the add-ons on your Stremio account</string>
     <string name="set_b_stremio_code_expl">Scan the QR code, or go to link.stremio.com on your phone or computer, sign in and enter this code.</string>
     <string name="set_b_stremio_use_password">Use email and password</string>
-    <string name="set_b_stremio_sign_in_expl">Enter your Stremio email and password below.</string>
+    <string name="set_b_stremio_sign_in_expl">Enter your Stremio email and password below, or paste an add-on address (e.g. your AIOStreams manifest link) as the email and leave the password empty.</string>
     <string name="set_b_email">Email</string>
     <string name="set_b_stremio_wrong_login">Wrong email or password</string>
     <string name="set_b_stremio_failed">Stremio: %1$s</string>

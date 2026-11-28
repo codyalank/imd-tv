@@ -74,8 +74,17 @@ class StremioAuth(private val http: OkHttpClient, private val json: Json, privat
         call(post("login", "type" to "Login", "email" to email, "password" to password, "facebook" to false)).str("authKey")
             ?: throw StremioException(0, "no authKey")
 
+    /**
+     * House TV: add-ons by address, no Stremio account. [list] holds manifest links (AIOStreams etc.), one per line or
+     * space; each one's manifest is fetched as the account call would return it. A link that fails is an error, not skipped.
+     */
+    suspend fun addonsAt(list: String): List<StremioAddon> = addonUrls(list).map { u ->
+        val url = if (u.endsWith("/manifest.json")) u else u.trimEnd('/') + "/manifest.json"
+        StremioAddon.of(url, call(Request.Builder().url(url).header("Accept", "application/json").build()))
+    }
+
     /** The add-ons installed on the account, in its order (each one's address is all it needs, settings included). */
-    suspend fun addons(authKey: String): List<StremioAddon> =
+    suspend fun addons(authKey: String): List<StremioAddon> = if (isAddonList(authKey)) addonsAt(authKey) else
         call(post("addonCollectionGet", "type" to "AddonCollectionGet", "authKey" to authKey, "update" to true)).arr("addons").mapNotNull { a ->
             val url = a.str("transportUrl") ?: return@mapNotNull null
             StremioAddon.of(url, (a as JsonObject)["manifest"] ?: return@mapNotNull null)
@@ -85,7 +94,7 @@ class StremioAuth(private val http: OkHttpClient, private val json: Json, privat
      * The account's Continue watching, from its library: as Stremio's own rule, an item with a position that's still in the
      * library or only watched (temp). A series' position is on its last video ("tt…:season:episode").
      */
-    suspend fun continueWatching(authKey: String): List<ResumePoint> =
+    suspend fun continueWatching(authKey: String): List<ResumePoint> = if (isAddonList(authKey)) emptyList() else
         call(post("datastoreGet", "type" to "DatastoreGet", "authKey" to authKey, "collection" to "libraryItem", "ids" to JsonArray(emptyList()), "all" to true))
             .let { it as? JsonArray ?: JsonArray(emptyList()) }.mapNotNull { i ->
                 val o = i as? JsonObject ?: return@mapNotNull null
@@ -108,6 +117,7 @@ class StremioAuth(private val http: OkHttpClient, private val json: Json, privat
      * a new temp item (watched, not added to the library) with every field Stremio's apps expect.
      */
     suspend fun saveProgress(authKey: String, p: ProgressReport, now: Long = System.currentTimeMillis()) {
+        if (isAddonList(authKey)) return // no account: progress stays on this TV only
         val old = call(post("datastoreGet", "type" to "DatastoreGet", "authKey" to authKey, "collection" to "libraryItem",
             "ids" to JsonArray(listOf(JsonPrimitive(p.remoteId))), "all" to false)).let { (it as? JsonArray)?.firstOrNull() as? JsonObject }
         val iso = java.time.Instant.ofEpochMilli(now).toString()
@@ -279,3 +289,7 @@ class StremioSource(private val authKey: String, private val skip: Set<String>, 
 
     companion object { const val MAX = 500 }
 }
+
+/** House TV: a "key" that is really a list of add-on manifest links (no account). */
+fun isAddonList(key: String) = key.trimStart().startsWith("http://") || key.trimStart().startsWith("https://")
+fun addonUrls(list: String) = list.split(Regex("\\s+")).map { it.trim() }.filter { isAddonList(it) }.map { it.replaceFirst(Regex("^stremio://"), "https://") }
