@@ -34,6 +34,23 @@ final class AppModel: ObservableObject {
         catchUpOn = settings.catchUpOn
         currentId = defaults.string(forKey: "currentProvider") ?? providers.first?.id
         provisionFromLaunchArguments()
+        // Dev: `-removeplaylist <name>` deletes that playlist (and its catalogue, guide and login).
+        if let n = defaults.string(forKey: "removeplaylist"), let p = providers.first(where: { $0.name == n }) {
+            NSLog("HouseTV: removing playlist %@", n)
+            DispatchQueue.main.async { self.remove(p) }
+        }
+        // Dev: `-liveonly "USA4K,Dispatcharr"` turns Movies and Series off for those playlists (Settings › Playlist).
+        if let names = defaults.string(forKey: "liveonly") {
+            let set = Set(names.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) })
+            for i in providers.indices where set.contains(providers[i].name) {
+                providers[i].setLoads(.movie, false); providers[i].setLoads(.series, false)
+                for k in [Kind.movie, .series] {
+                    do { try store?.clearVod(provider: providers[i].id, kind: k) } catch { NSLog("HouseTV: clear: %@", "\(error)") }
+                }
+                NSLog("HouseTV: %@ is live-only", providers[i].name)
+            }
+            save()
+        }
         HousePrefs.provisionFromLaunchArguments()
         // Settings/PlaybackLinks.swift: media-server identity, stalker:// and stremio: links resolved at play time.
         MediaServerDefaults.device = Self.mediaDevice
@@ -249,9 +266,13 @@ final class AppModel: ObservableObject {
         defaults.removeObject(forKey: "provision")
         if providers.contains(where: { $0.name == name }) { return }
         let type = Provider.SourceType(rawValue: o["type"] ?? "") ?? .xtream
-        let p = Provider(name: name, type: type, server: o["server"] ?? "", format: StreamFormat(rawValue: o["format"] ?? "") ?? .hls)
-        let s = type == .xtream ? ProviderSecret(login: Login(username: o["username"] ?? "", password: o["password"] ?? ""))
-                                : ProviderSecret(url: o["url"])
-        Task { await add(p, s) }
+        var server = o["server"] ?? ""
+        // Stremio add-on list (an AIOStreams manifest): the same "addons:<hash>" address the sign-in flow gives it.
+        if type == .stremio, server.isEmpty, let key = o["password"] { server = "addons:\(stableHash(key))" }
+        let p = Provider(name: name, type: type, server: server, format: StreamFormat(rawValue: o["format"] ?? "") ?? .hls)
+        let s = type == .m3u ? ProviderSecret(url: o["url"])
+                             : ProviderSecret(login: Login(username: o["username"] ?? "", password: o["password"] ?? ""))
+        // Media servers are added beside the playlist in use, as Settings › Media servers does.
+        Task { await add(p, s, select: !type.mediaServer) }
     }
 }

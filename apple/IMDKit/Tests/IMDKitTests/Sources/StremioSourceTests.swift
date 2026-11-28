@@ -210,4 +210,12 @@ final class StremioSourceTests: XCTestCase {
             XCTAssertEqual(404, (error as? StremioError)?.code)
         }
     }
+
+    /// AIOStreams rate-limits with a 200 and a fake meta (seen 2026-11-28); it must count as a 429, not a title.
+    func testAioStreamsInBandRateLimitIsAnError() throws {
+        let err = #"{"metas":[{"id":"aiostreamserror.%7B%22errorDescription%22%3A%22Rate%20Limit%20Exceeded%22%7D","type":"series","name":"[❌] Rate Limit Exceeded"}]}"#
+        let ok = #"{"metas":[{"id":"tt0903747","type":"series","name":"Breaking Bad"}]}"#
+        XCTAssertTrue(StremioSource.isAddonError(try JSONDecoder().decode(JSONValue.self, from: Data(err.utf8))))
+        XCTAssertFalse(StremioSource.isAddonError(try JSONDecoder().decode(JSONValue.self, from: Data(ok.utf8))))
+    }
 }

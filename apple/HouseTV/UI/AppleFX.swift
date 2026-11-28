@@ -55,28 +55,28 @@ struct AppleFocus: ViewModifier {
     func body(content: Content) -> some View {
         let tx = focused && tilts ? tilt.x : 0, ty = focused && tilts ? tilt.y : 0
         let shape = RoundedRectangle(cornerRadius: radius.dp, style: .continuous)
+        // The spring is scoped to the effect only (scale, tilt, sheen, shadow). A plain `.animation(value: focused)`
+        // also animated this view's layout moves, so a poster swam while its row jumped (bad up/down in the catalogue).
         content
-            .overlay {
-                // Specular sheen: a soft diagonal glare that sits top-left and slides against the tilt.
-                if focused {
+            .animation(AppleFX.focus) { v in
+                v.overlay {
+                    // Specular sheen: a soft diagonal glare that sits top-left and slides against the tilt.
                     LinearGradient(stops: [.init(color: .white.opacity(0.0), location: 0),
-                                           .init(color: .white.opacity(0.20), location: 0.42 - tx * 0.18),
+                                           .init(color: .white.opacity(focused ? 0.20 : 0), location: 0.42 - tx * 0.18),
                                            .init(color: .white.opacity(0.0), location: 0.80 - ty * 0.12)],
                                    startPoint: UnitPoint(x: 0.1 - tx * 0.3, y: 0 - ty * 0.3),
                                    endPoint: UnitPoint(x: 0.9 - tx * 0.3, y: 1 - ty * 0.3))
                         .blendMode(.plusLighter)
                         .clipShape(shape)
                         .allowsHitTesting(false)
-                        .transition(.opacity)
                 }
+                .rotation3DEffect(.degrees(ty * -AppleFX.maxTilt), axis: (x: 1, y: 0, z: 0), perspective: 0.6)
+                .rotation3DEffect(.degrees(tx * AppleFX.maxTilt), axis: (x: 0, y: 1, z: 0), perspective: 0.6)
+                .offset(x: (tx * AppleFX.maxShift).dp, y: (ty * AppleFX.maxShift).dp)
+                .scaleEffect(focused ? lift.rawValue : 1)
+                .shadow(color: .black.opacity(focused ? 0.42 : 0), radius: (focused ? 16 : 0).dp, x: 0, y: (focused ? 11 : 0).dp)
             }
-            .rotation3DEffect(.degrees(ty * -AppleFX.maxTilt), axis: (x: 1, y: 0, z: 0), perspective: 0.6)
-            .rotation3DEffect(.degrees(tx * AppleFX.maxTilt), axis: (x: 0, y: 1, z: 0), perspective: 0.6)
-            .offset(x: (tx * AppleFX.maxShift).dp, y: (ty * AppleFX.maxShift).dp)
-            .scaleEffect(focused ? lift.rawValue : 1)
-            .shadow(color: .black.opacity(focused ? 0.42 : 0), radius: (focused ? 16 : 0).dp, x: 0, y: (focused ? 11 : 0).dp)
             .zIndex(focused ? 1 : 0)
-            .animation(AppleFX.focus, value: focused)
     }
 }
 

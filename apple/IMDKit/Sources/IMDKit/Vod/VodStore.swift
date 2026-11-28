@@ -114,6 +114,11 @@ public extension CatalogueStore {
     }
 
     /// When this kind was last synced, nil = never (or the store was purged).
+    /// Items stored at the last sync of `kind` (vod_sync.items); 0 when never synced.
+    func vodItems(provider: String, kind: Kind) throws -> Int {
+        try db.query("SELECT items FROM vod_sync WHERE provider=? AND kind=?", [.text(provider), .text(kind.rawValue)]) { $0.int(0) ?? 0 }.first ?? 0
+    }
+
     func lastVodSync(provider: String, kind: Kind) throws -> Date? {
         try db.query("SELECT at FROM vod_sync WHERE provider=? AND kind=?", [.text(provider), .text(kind.rawValue)]) {
             Date(timeIntervalSince1970: TimeInterval($0.int64(0) ?? 0))
@@ -185,6 +190,17 @@ public extension CatalogueStore {
         sql += " ORDER BY sort LIMIT ?"
         args.append(.of(limit))
         return try db.query(sql, args, Self.title(kind))
+    }
+
+    /// Playlist › Movies/Series switched off: drop what was loaded of that kind (Android stopLoading → sync.clear).
+    public func clearVod(provider: String, kind: Kind) throws {
+        guard kind != .live else { return }
+        let p = SQLiteDB.Value.text(provider), k = SQLiteDB.Value.text(kind.rawValue)
+        try db.transaction {
+            try db.run("DELETE FROM category WHERE provider=? AND kind=?", [p, k])
+            try db.run(kind == .movie ? "DELETE FROM movie WHERE provider=?" : "DELETE FROM series WHERE provider=?", [p])
+            try db.run("DELETE FROM vod_sync WHERE provider=? AND kind=?", [p, k])
+        }
     }
 
     func removeVod(provider: String) throws {

@@ -87,6 +87,7 @@ extension BPlaylist {
         }
         self.init(name: p.name, type: p.type.backupName, url: m3u ? BackupLogins.m3uBackupUrl(link) : p.server, userAgent: p.userAgent,
                   streamFormat: p.format.rawValue.uppercased(), nameStrip: "", epgSources: sources)
+        contentOff = p.contentOff
     }
 
     /// True when `p` is this playlist (Android: same type and address, or the address as a backup stores it).
@@ -102,7 +103,8 @@ extension BPlaylist {
         guard let t = Provider.SourceType(backupName: type) else { return nil }
         let format = StreamFormat(rawValue: streamFormat.lowercased()) ?? .ts
         let epg = epgSources.filter { $0.url != nil }.sorted { $0.priority < $1.priority }.compactMap(\.url)
-        let p = Provider(id: id, name: name, type: t, server: t == .m3u ? "" : url, format: format, userAgent: userAgent, epgUrls: epg)
+        let p = Provider(id: id, name: name, type: t, server: t == .m3u ? "" : url, format: format, userAgent: userAgent, epgUrls: epg,
+                         contentOff: contentOff)
         if t == .m3u { return (p, ProviderSecret(login: nil, url: login.map { withLogin(url, $0.login) } ?? url)) }
         return (p, ProviderSecret(login: login?.login, url: nil))
     }

@@ -32,14 +32,26 @@ public struct Provider: Codable, Equatable, Identifiable, Sendable {
     public var epgUrls: [String]
     /// Media servers / Stremio: library (catalog) keys the user unticked.
     public var skipLibraries: [String]
+    /// Content this playlist doesn't load, Android's `contentOff`: comma-separated kind names (LIVE, MOVIE, SERIES).
+    public var contentOff: String
 
     public init(id: String = UUID().uuidString, name: String, type: SourceType, server: String = "", format: StreamFormat = .ts,
-                userAgent: String? = nil, epgUrls: [String] = [], skipLibraries: [String] = []) {
+                userAgent: String? = nil, epgUrls: [String] = [], skipLibraries: [String] = [], contentOff: String = "") {
         self.id = id; self.name = name; self.type = type; self.server = server; self.format = format
-        self.userAgent = userAgent; self.epgUrls = epgUrls; self.skipLibraries = skipLibraries
+        self.userAgent = userAgent; self.epgUrls = epgUrls; self.skipLibraries = skipLibraries; self.contentOff = contentOff
     }
 
-    enum CodingKeys: String, CodingKey { case id, name, type, server, format, userAgent, epgUrls, skipLibraries }
+    /// Android `ProviderEntity.loads(kind)`.
+    public func loads(_ kind: Kind) -> Bool { !contentOff.split(separator: ",").contains(Substring(kind.androidName)) }
+
+    /// Switches loading `kind` on or off, keeping Android's string form.
+    public mutating func setLoads(_ kind: Kind, _ on: Bool) {
+        var off = Set(contentOff.split(separator: ",").map(String.init).filter { !$0.isEmpty })
+        if on { off.remove(kind.androidName) } else { off.insert(kind.androidName) }
+        contentOff = ["LIVE", "MOVIE", "SERIES"].filter(off.contains).joined(separator: ",")
+    }
+
+    enum CodingKeys: String, CodingKey { case id, name, type, server, format, userAgent, epgUrls, skipLibraries, contentOff }
 
     /// Older saved providers lack the newer keys: they decode with the defaults.
     public init(from decoder: Decoder) throws {
@@ -52,6 +64,7 @@ public struct Provider: Codable, Equatable, Identifiable, Sendable {
         userAgent = try c.decodeIfPresent(String.self, forKey: .userAgent)
         epgUrls = try c.decodeIfPresent([String].self, forKey: .epgUrls) ?? []
         skipLibraries = try c.decodeIfPresent([String].self, forKey: .skipLibraries) ?? []
+        contentOff = try c.decodeIfPresent(String.self, forKey: .contentOff) ?? ""
     }
 }
 
@@ -105,4 +118,9 @@ public func makeSource(_ p: Provider, _ secret: ProviderSecret, session: URLSess
     case .smb:
         throw SourceError(.badResponse, "Network shares aren't supported on Apple TV")
     }
+}
+
+public extension Kind {
+    /// The Kotlin enum name, as Android stores it (contentOff, backups).
+    var androidName: String { switch self { case .live: "LIVE"; case .movie: "MOVIE"; case .series: "SERIES" } }
 }

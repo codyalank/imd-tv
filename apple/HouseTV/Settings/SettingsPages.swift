@@ -144,6 +144,22 @@ struct SettingsBuilder {
             r.append(.note("p.skip", "\(p.skipLibraries.count) \(p.skipLibraries.count == 1 ? "library" : "libraries") left out"))
         }
         let confirming = m.confirm.contains("p.delete")
+        // Load Movies / Series from this playlist (Android PlaylistSettings, Kind switches). Off drops what was loaded.
+        for (kind, key) in [(Kind.movie, "set_a_kind_movies"), (Kind.series, "set_a_kind_series")] {
+            let on = p.loads(kind), label = S.s(key)
+            r.append(Rows.toggle("p.load.\(kind.rawValue)", label,
+                                 on ? S.s("set_a_load_from_playlist", label) : S.s("set_a_not_loaded_from_playlist"), on) { v in
+                var q = p; q.setLoads(kind, v)
+                Task {
+                    await app.update(q, resync: false)
+                    if v, let secret = app.secret(q), let source = try? makeSource(q, secret) { await app.syncVod(q, source: source) }
+                    else if !v {
+                        do { try app.store?.clearVod(provider: q.id, kind: kind) } catch { NSLog("HouseTV: clear %@: %@", kind.rawValue, "\(error)") }
+                        VodModel.shared.catalogueChanged()
+                    }
+                }
+            })
+        }
         r.append(Rows.action("p.delete", S.s("set_a_delete_playlist"),
                              confirming ? S.s("set_a_delete_playlist_confirm", p.name) : S.s("set_a_delete_playlist_expl")) {
             if confirming {

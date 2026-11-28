@@ -33,7 +33,7 @@ struct VodHomeScreen: View {
             content
                 .frame(width: 918.dp, height: 280.dp, alignment: .topLeading).clipped()
                 .padding(.leading, 42.dp).padding(.top, 260.dp)
-            if vm.railOpen { VodRail(vm: vm, allName: S.s("vod_all"), playlist: app.current?.name) }
+            if vm.railOpen { VodRail(vm: vm, allName: S.s("vod_all"), playlist: vm.provider?.name) }
         }
         .onKeys(active: !state.menuFocused) { e in handle(e) }
         .onAppear { vm.attach(app); vm.setKind(kindOf(state.tab)); vm.reload(); vm.focusChanged() }
@@ -100,7 +100,7 @@ struct VodHomeScreen: View {
         // The focused row scrolls to the top, as far as the grid's end allows (6dp top, 20dp bottom padding).
         let total = 6 + Double(rowsN) * pitch - 14 + 20
         let scroll = min(Double(focusRow) * pitch, max(0, total - 280))
-        let lo = max(0, Int(scroll / pitch) - 1), hi = min(rowsN - 1, Int(scroll / pitch) + 2)
+        let lo = max(0, Int(scroll / pitch) - 2), hi = min(rowsN - 1, Int(scroll / pitch) + 3)
         return ZStack(alignment: .topLeading) {
             if lo <= hi {
                 ForEach(lo...hi, id: \.self) { r in
@@ -114,6 +114,7 @@ struct VodHomeScreen: View {
                 }
             }
         }
+        .animation(AppleFX.page, value: scroll)
     }
 
     private func progressFor(_ t: VodTitle) -> Double? {
@@ -122,7 +123,8 @@ struct VodHomeScreen: View {
 
     private var posterRows: some View {
         let keys = vm.rowKeys
-        let lo = max(0, vm.row - 1), hi = min(keys.count - 1, vm.row + 2)
+        // One row beyond each visible edge is kept, so rows glide in instead of appearing.
+        let lo = max(0, vm.row - 2), hi = min(keys.count - 1, vm.row + 3)
         return ZStack(alignment: .topLeading) {
             if lo <= hi {
                 ForEach(lo...hi, id: \.self) { r in
@@ -131,6 +133,8 @@ struct VodHomeScreen: View {
                 }
             }
         }
+        // Rows slide to the new focus on the page spring (they used to jump a whole row while the poster sprang).
+        .animation(AppleFX.page, value: vm.row)
     }
 
     private func posterRow(_ key: String, focusedRow: Bool) -> some View {
@@ -151,6 +155,7 @@ struct VodHomeScreen: View {
             }
             .padding(.leading, 8.dp).padding(.vertical, 6.dp).padding(.top, 6.dp)
             .offset(x: -(vm.rowScroll[key] ?? 0).dp)
+            .animation(AppleFX.page, value: vm.rowScroll[key] ?? 0)
             .frame(width: 918.dp, alignment: .leading)
         }
     }
@@ -265,7 +270,12 @@ struct VodHomeScreen: View {
             let go = e.key == .right ? e.isDown && e.repeatCount == 0 : !e.isDown && e.repeatCount == 0
             if go, entries.indices.contains(i) {
                 let en = entries[i]
-                if en.header { if e.key == .select { vm.railPlaylistOpen.toggle() } }
+                if en.header {
+                    if e.key == .select {
+                        vm.showPlaylist(String(en.categoryId.dropFirst(2)))
+                        vm.railIndex = VodRail.entries(vm).firstIndex { $0.categoryId == en.categoryId } ?? i
+                    }
+                }
                 else {
                     vm.pickCategory(en.isAll ? nil : vm.categories.first { $0.remoteId == en.categoryId })
                     vm.railOpen = false
@@ -293,9 +303,14 @@ struct VodRail: View {
         let lead = vm.categories.filter { $0.remoteId == VodModel.continueId }
         let own = vm.categories.filter { $0.remoteId != VodModel.continueId }
         out += lead.map { Entry(categoryId: $0.remoteId, title: $0.name, count: $0.count) }
-        if let p = vm.provider?.name {
-            out.append(Entry(categoryId: "\u{1}p", title: p, count: nil, header: true))
-            if vm.railPlaylistOpen { out += own.map { Entry(categoryId: $0.remoteId, title: $0.name.isEmpty ? S.s("vod_uncategorised") : $0.name, count: $0.count, nested: true) } }
+        if let cur = vm.provider {
+            // One section per playlist with movies or series; the open one lists its categories under its header.
+            for p in vm.vodProviders {
+                out.append(Entry(categoryId: "\u{1}p" + p.id, title: p.name, count: nil, header: true))
+                if p.id == cur.id && vm.railPlaylistOpen {
+                    out += own.map { Entry(categoryId: $0.remoteId, title: $0.name.isEmpty ? S.s("vod_uncategorised") : $0.name, count: $0.count, nested: true) }
+                }
+            }
         } else {
             out += own.map { Entry(categoryId: $0.remoteId, title: $0.name.isEmpty ? S.s("vod_uncategorised") : $0.name, count: $0.count) }
         }

@@ -45,6 +45,11 @@ struct RootView: View {
         .environment(\.theme, theme)
         .onKeys { e in rootKey(e) }
         .onAppear { start() }
+        // The guide preview belongs to Live (and Sports has its own): any other tab stops it, as on Android, where
+        // leaving the guide releases its player.
+        .onChange(of: state.tab) { _, t in
+            if t != .LIVE && t != .SPORTS { MediaPlayer.shared.stop() }
+        }
     }
 
     @ViewBuilder private var screen: some View {
@@ -81,6 +86,10 @@ struct RootView: View {
         if let name = UserDefaults.standard.string(forKey: "testprovider"), let p = app.providers.first(where: { $0.name == name }) { app.select(p) }
         live.reload()
         if let ch = live.devTestPlay() { state.stack = [.live]; state.playFullScreen(ch.name, live: true); return }
+        // Dev: `-resync <playlist name>` updates that playlist now (Settings › Playlist › Update now).
+        if let n = UserDefaults.standard.string(forKey: "resync"), let p = app.providers.first(where: { $0.name == n }) {
+            Task { await app.sync(p); live.reload() }
+        }
         Task { await app.syncStale(); live.reload() }
         // House TV: open straight into House when its settings say so (Android AppViewModel openOnStart); it wins
         // over starting on the last channel.

@@ -58,7 +58,34 @@ final class VodModel: ObservableObject {
 
     init() { watchPlayer() }
 
-    var provider: Provider? { app?.current }
+    /// Every playlist that loads movies or series: each is a section of the category rail (Android VodRail).
+    var vodProviders: [Provider] { app?.providers.filter { $0.loads(.movie) || $0.loads(.series) } ?? [] }
+
+    /// The rail section picked last (kept across launches).
+    @Published var vodProviderId: String? = UserDefaults.standard.string(forKey: "vod.provider") {
+        didSet { UserDefaults.standard.set(vodProviderId, forKey: "vod.provider") }
+    }
+
+    /// The playlist Movies & Series show: the section picked in the rail; else the playlist in use when it loads
+    /// movies or series; else the biggest library (a live-only IPTV playlist with Plex and Stremio beside it).
+    var provider: Provider? {
+        let all = vodProviders
+        if let id = vodProviderId, let p = all.first(where: { $0.id == id }) { return p }
+        if let c = app?.current, all.contains(where: { $0.id == c.id }) { return c }
+        guard let store = app?.store else { return all.first }
+        return all.max { a, b in
+            let n = { (p: Provider) in ((try? store.vodItems(provider: p.id, kind: .movie)) ?? 0) + ((try? store.vodItems(provider: p.id, kind: .series)) ?? 0) }
+            return n(a) < n(b)
+        }
+    }
+
+    /// Rail: OK on another playlist's header shows that playlist's Movies & Series.
+    func showPlaylist(_ id: String) {
+        guard id != provider?.id else { railPlaylistOpen.toggle(); return }
+        vodProviderId = id
+        railPlaylistOpen = true
+        catalogueChanged()
+    }
     var store: CatalogueStore? { app?.store }
     var settings: AppSettings { app?.settings ?? AppSettings() }
 
@@ -79,9 +106,9 @@ final class VodModel: ObservableObject {
     /// Re-reads the catalogue when the playlist, kind or a sync changed it.
     func reload(force: Bool = false) {
         guard let app else { return }
-        let key = "\(app.currentId ?? "")|\(kind.rawValue)|\(app.revision)|\(app.edits.revision)"
+        let key = "\(provider?.id ?? "")|\(kind.rawValue)|\(app.revision)|\(app.edits.revision)"
         if !force && key == loadedKey { return }
-        let providerChanged = loadedKey.map { !$0.hasPrefix((app.currentId ?? "") + "|") } ?? false
+        let providerChanged = loadedKey.map { !$0.hasPrefix((provider?.id ?? "") + "|") } ?? false
         loadedKey = key
         if providerChanged { gridCat = nil; focused = nil; details = [:]; sources = [:]; query = ""; matches = nil; resetFocus() }
         loadWatchRows()
@@ -392,6 +419,11 @@ extension AppModel {
         guard let store else { return }
         let vod = VodModel.shared
         for kind in [Kind.movie, .series] {
+            // Playlist › Movies / Series switched off (Android contentOff): nothing loads, and anything loaded goes.
+            guard p.loads(kind) else {
+                do { try store.clearVod(provider: p.id, kind: kind) } catch { NSLog("HouseTV: clear %@ %@: %@", p.name, kind.rawValue, "\(error)") }
+                continue
+            }
             let tag = "\(p.id)|\(kind.rawValue)"
             vod.updating.insert(tag)
             do {
@@ -408,7 +440,9 @@ extension AppModel {
     /// Start-up with a fresh live catalogue: Movies/Series never synced (or purged by the system) are fetched now.
     func syncVodIfMissing(_ p: Provider, source: PlaylistSource) async {
         guard let store else { return }
-        if (try? store.lastVodSync(provider: p.id, kind: .movie)) == nil || (try? store.lastVodSync(provider: p.id, kind: .series)) == nil {
+        let missing = [Kind.movie, .series].contains { p.loads($0) && (try? store.lastVodSync(provider: p.id, kind: $0)) == nil }
+        let stale = [Kind.movie, .series].contains { !p.loads($0) && (try? store.lastVodSync(provider: p.id, kind: $0)) != nil }
+        if missing || stale {
             await syncVod(p, source: source)
         }
     }

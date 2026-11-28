@@ -298,16 +298,27 @@ public actor StremioSource: PlaylistSource {
     }
 
     /// An add-on host may rate-limit catalog pages (AIOStreams: 429 per IP); wait and retry instead of losing the catalog.
+    /// AIOStreams doesn't send 429 when it rate-limits: it answers 200 with a fake item whose id is
+    /// `aiostreamserror.{"errorDescription":"Rate Limit Exceeded"}`. Taken as a 429; never stored as a title.
+    static func isAddonError(_ j: JSONValue) -> Bool {
+        (j.stremioArr("metas") + j.stremioArr("streams")).contains { ($0.s("id") ?? $0.s("url") ?? "").hasPrefix("aiostreamserror") }
+    }
+
     private func get(_ url: String) async throws -> JSONValue {
         var wait = retryDelayMs
-        for _ in 0..<6 {
-            do { return try await stremioFetch(auth.session, try stremioGet(url)) }
-            catch let e as StremioError where e.code == 429 {
+        for _ in 0..<8 {
+            do {
+                let j = try await stremioFetch(auth.session, try stremioGet(url))
+                if Self.isAddonError(j) { throw StremioError(code: 429, text: "add-on rate limit (in-band error item)") }
+                return j
+            } catch let e as StremioError where e.code == 429 {
                 try await Task.sleep(nanoseconds: wait * 1_000_000)
                 wait = min(wait * 2, 10_000)
             }
         }
-        return try await stremioFetch(auth.session, try stremioGet(url))
+        let j = try await stremioFetch(auth.session, try stremioGet(url))
+        if Self.isAddonError(j) { throw StremioError(code: 429, text: "add-on still rate-limiting after retries") }
+        return j
     }
 
     /// Every page of a catalog, up to `max` titles (Cinemeta's Popular never ends).
@@ -326,12 +337,21 @@ public actor StremioSource: PlaylistSource {
     /// The same title in several catalogs is kept once, in the first (a title has one category).
     private func list<T: Sendable>(_ kind: Kind, _ make: @escaping @Sendable (JSONValue, String) -> T) async throws -> [T] {
         let cats = try await catalogs(kind)
+        // At most 3 catalogs at a time: firing all of them at once (21 series catalogs on AIOStreams) tripped its
+        // per-IP 429 limit hard enough that the retries ran out and nearly every series catalog was lost.
         let got = await withTaskGroup(of: (Int, [JSONValue]).self) { g -> [[JSONValue]] in
-            for (i, (a, c)) in cats.enumerated() {
-                g.addTask { (i, (try? await self.items(a, c)) ?? []) } // a failing catalog is left out
-            }
             var out = [[JSONValue]](repeating: [], count: cats.count)
-            for await (i, r) in g { out[i] = r }
+            var next = 0
+            func start(_ g: inout TaskGroup<(Int, [JSONValue])>) {
+                guard next < cats.count else { return }
+                let i = next, (a, c) = cats[i]; next += 1
+                g.addTask {
+                    do { return (i, try await self.items(a, c)) }
+                    catch { NSLog("IMDKit: Stremio catalog %@ (%@) left out: %@", c.name, c.type, "\(error)"); return (i, []) }
+                }
+            }
+            for _ in 0..<3 { start(&g) }
+            for await (i, r) in g { out[i] = r; start(&g) }
             return out
         }
         var seen = Set<String>(), out: [T] = []
