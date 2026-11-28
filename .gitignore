@@ -14,3 +14,7 @@ private/
 
 # Claude Code personal settings
 .claude/settings.local.json
+
+# Apple TV
+apple/HouseTV.xcodeproj/
+apple/**/.build/
