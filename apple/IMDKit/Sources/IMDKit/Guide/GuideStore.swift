@@ -367,6 +367,46 @@ public final class GuideStore: @unchecked Sendable {
         return out
     }
 
+    /// Catch-up (#75): each guide channel of `sourceId` and the longest archive (days) of the channels linked to it;
+    /// `channelDays` is channel remote id → archive days.
+    public func archiveDays(provider: String, sourceId: Int64, channelDays: [String: Int]) throws -> [String: Int] {
+        var out: [String: Int] = [:]
+        for l in try links(provider: provider) where l.sourceId == sourceId && !l.isNoGuide {
+            guard let d = channelDays[l.channelId] else { continue }
+            out[l.xmltvId] = max(out[l.xmltvId] ?? 0, d)
+        }
+        return out
+    }
+
+    /// Catch-up search (#75): programmes on `channels` over by `now` and ending after `from`, whose title holds `text`,
+    /// newest first, at most `limit`; on each channel's clock.
+    public func searchPast(provider: String, channels: [String], text: String, from: Int64, now: Int64, limit: Int = 300) throws -> [GuideSearchHit] {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, limit > 0 else { return [] }
+        let linked = try linkedKeys(provider: provider, channels: channels)
+        var byKey: [String: [(String, Int64)]] = [:]
+        for c in channels { if let ko = linked[c] { byKey[ko.key, default: []].append((c, ko.offset)) } }
+        if byKey.isEmpty { return [] }
+        let slack = byKey.values.flatMap { $0.map { abs($0.1) } }.max() ?? 0
+        let like = "%" + trimmed.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "%", with: "\\%")
+            .replacingOccurrences(of: "_", with: "\\_") + "%"
+        var rows: [EpgProgrammeRow] = []
+        for part in chunks(Array(byKey.keys)) {
+            rows += try db.query("""
+                SELECT \(Self.programmeCols) FROM programme WHERE channel_key IN (\(Self.placeholders(part.count))) AND stop > ? AND stop <= ?
+                  AND title LIKE ? ESCAPE '\\' AND gen = (SELECT gen FROM epg_source WHERE id = programme.source_id) ORDER BY start DESC LIMIT ?
+                """, part.map { .text($0) } + [.int(from - slack), .int(now + slack), .text(like), .of(limit)], Self.programme)
+        }
+        var hits: [GuideSearchHit] = []
+        for p in rows {
+            for (c, off) in byKey[p.channelKey] ?? [] {
+                let s = Self.shown(p, off)
+                if s.stop <= now && s.stop > from { hits.append(GuideSearchHit(channelId: c, programme: s)) }
+            }
+        }
+        return Array(hits.sorted { $0.programme.start > $1.programme.start }.prefix(limit))
+    }
+
     static func shown(_ p: EpgProgrammeRow, _ off: Int64) -> GuideProgramme {
         GuideProgramme(title: p.title, desc: p.desc, episodeNum: p.episodeNum, start: p.start + off, stop: p.stop + off,
                        ageRating: p.ageRating, icon: p.icon)
