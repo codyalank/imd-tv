@@ -57,6 +57,16 @@ final class PlexSourceTests: XCTestCase {
             case "/library/sections/3/all": showPageSize.add(r.url.query("X-Plex-Container-Size")!); return (200, shows)
             case "/library/metadata/s1": return (200, show)
             case "/library/metadata/m7": return (200, m7)
+            case "/library/metadata/e10", "/library/metadata/e11", "/library/metadata/e12", "/library/metadata/e13":
+                if r.url.query("includeChapters") != "1" || r.url.query("includeMarkers") != "1" { return (200, show) }
+                let ch: [(String, Int64, Int64)]
+                switch path.split(separator: "/").last! {
+                case "e10": ch = [("Part 01", 0, 339), ("Intro", 339, 397), ("Credits", 3512, 3568)]
+                case "e11": ch = [("Chapter 01", 0, 5), ("Intro", 5, 64), ("Opening Credits", 292, 335)]
+                case "e12": ch = [("Chapter 01", 0, 60), ("Introducing Walt", 60, 120), ("Opening", 120, 900)]
+                default: return (200, #"{"MediaContainer":{"Metadata":[{"ratingKey":"e13","Marker":[{"type":"credits","startTimeOffset":1,"endTimeOffset":9},{"type":"intro","startTimeOffset":61000,"endTimeOffset":91000}],"Chapter":[{"tag":"Intro","startTimeOffset":5000,"endTimeOffset":64000}]}]}}"#)
+                }
+                return (200, #"{"MediaContainer":{"Metadata":[{"ratingKey":"e","Chapter":["# + ch.map { #"{"tag":"\#($0.0)","startTimeOffset":\#($0.1 * 1000),"endTimeOffset":\#($0.2 * 1000)}"# }.joined(separator: ",") + "]}]}}")
             case "/library/metadata/s1/allLeaves": return (200, leaves)
             case "/library/onDeck": return (200, onDeck)
             default: return (404, "")
@@ -138,6 +148,14 @@ final class PlexSourceTests: XCTestCase {
     }
 
     // --- beyond the Android tests: changed-only paging and errors ---
+
+    func testIntroFromMarkersElseChapters() async throws { // #71: no markers, named chapters (MobLand)
+        let s = source()
+        var r = try await s.intro(id: "e10"); XCTAssertEqual(r, 339_000...397_000)
+        r = try await s.intro(id: "e11"); XCTAssertEqual(r, 292_000...335_000, "the title sequence, not the cold open called Intro")
+        r = try await s.intro(id: "e12"); XCTAssertNil(r, "other titles, and an opening too long for one")
+        r = try await s.intro(id: "e13"); XCTAssertEqual(r, 61_000...91_000, "Plex's own marker wins over chapters")
+    }
 
     func testChangedOnlyFetchAsksForTheTotalSeparately() async throws {
         let p = try await source().moviesIn(category: "1", since: 1_700_000_000_500) { _, _ in }!

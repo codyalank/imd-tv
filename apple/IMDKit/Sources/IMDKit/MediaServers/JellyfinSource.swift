@@ -262,6 +262,20 @@ public actor JellyfinSource: PlaylistSource {
         guard (200..<300).contains(code) else { throw MediaServerError(emby ? .emby : .jellyfin, code: code, path: pathOf(u)) }
     }
 
+    /// Jellyfin 10.10+: media segments; Emby: the IntroStart / IntroEnd chapters (#71). Ticks are 100 ns: / 10 000 = ms.
+    public func intro(id: String) async throws -> ClosedRange<Int64>? {
+        if emby {
+            let ch = try await get(url("\(user)/Items/\(encodeSegment(id))", [("Fields", "Chapters")]))["Chapters"]?.msArray ?? []
+            func at(_ marker: String) -> Int64? { ch.first { $0["MarkerType"]?.text == marker }.map { $0["StartPositionTicks"]?.msInt64 ?? 0 } }
+            guard let s = at("IntroStart"), let e = at("IntroEnd"), e > s else { return nil }
+            return s / 10_000...e / 10_000
+        }
+        let seg = (try await get(url("/MediaSegments/\(encodeSegment(id))", [("includeSegmentTypes", "Intro")]))["Items"]?.msArray ?? [])
+            .map { ($0["Type"]?.text ?? "", $0["StartTicks"]?.msInt64 ?? 0, $0["EndTicks"]?.msInt64 ?? 0) }
+            .first { $0.0 == "Intro" && $0.2 > $0.1 }
+        return seg.map { $0.1 / 10_000...$0.2 / 10_000 }
+    }
+
     func item(_ id: String) async throws -> JellyfinItem {
         guard let i = JellyfinItem(try await get(url("\(user)/Items/\(encodeSegment(id))"))) else { throw SourceError(.notFound, "Not on the server any more") }
         return i

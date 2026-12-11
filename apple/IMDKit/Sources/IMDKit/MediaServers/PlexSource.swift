@@ -45,6 +45,8 @@ public func plexOrderedUris(_ c: [PlexConnection]) -> [String] {
 }
 
 struct PlexDir: Sendable { var key: String, type: String, title: String }
+/// A Plex marker (`type` "intro" / "credits") or file chapter (`tag` = its name); offsets in ms.
+struct PlexSpan: Sendable { var name: String, start: Int64, end: Int64 }
 struct PlexStream: Sendable { var streamType: Int, key: String?, codec: String, languageCode: String?, displayTitle: String? }
 struct PlexItem: Sendable {
     var ratingKey: String, title: String, year: Int?, rating: Double?, audienceRating: Double?, addedAt: Int64?
@@ -52,6 +54,7 @@ struct PlexItem: Sendable {
     var type: String, viewOffset: Int64?, lastViewedAt: Int64?, grandparentRatingKey: String?
     var height: Int?, partKey: String?, streams: [PlexStream]
     var genres: [String], directors: [String], roles: [String]
+    var markers: [PlexSpan], chapters: [PlexSpan]
 
     init?(_ j: JSONValue) {
         guard let key = j["ratingKey"]?.text else { return nil }
@@ -70,6 +73,10 @@ struct PlexItem: Sendable {
                        languageCode: s["languageCode"]?.text, displayTitle: s["displayTitle"]?.text)
         }
         genres = tags("Genre"); directors = tags("Director"); roles = tags("Role")
+        func spans(_ k: String, _ name: String) -> [PlexSpan] {
+            (j[k]?.msArray ?? []).map { PlexSpan(name: $0[name]?.text ?? "", start: $0["startTimeOffset"]?.msInt64 ?? 0, end: $0["endTimeOffset"]?.msInt64 ?? 0) }
+        }
+        markers = spans("Marker", "type"); chapters = spans("Chapter", "tag")
     }
 }
 struct PlexContainer: Sendable {
@@ -82,6 +89,18 @@ struct PlexContainer: Sendable {
             d["key"]?.text.map { PlexDir(key: $0, type: d["type"]?.text ?? "", title: d["title"]?.text ?? "") }
         }
     }
+}
+
+/// The chapter that is the title sequence (#71). A file with both can call its cold open "Intro", so "Opening Credits" wins.
+/// Over 3 minutes it isn't one.
+func plexChapterIntro(_ chapters: [PlexSpan]) -> ClosedRange<Int64>? {
+    func whole(_ s: String, _ re: String) -> Bool {
+        s.range(of: "^(\(re))$", options: [.regularExpression, .caseInsensitive]) != nil
+    }
+    let c = chapters.filter { (5_000...180_000).contains($0.end - $0.start) }
+    let hit = c.first { whole($0.name.trimmingCharacters(in: .whitespacesAndNewlines), "(opening|main) (credits|titles?)|title sequence") }
+        ?? c.first { whole($0.name.trimmingCharacters(in: .whitespacesAndNewlines), "intro(duction)?|opening|op( ?\\d+)?") }
+    return hit.map { $0.start...$0.end }
 }
 
 // MARK: - Sign-in
@@ -314,6 +333,14 @@ public actor PlexSource: PlaylistSource {
             // encoding: Plex re-encodes the file to UTF-8 (a cp1255 .srt otherwise shows as boxes).
             return SideSubtitle(url: url(key, [("encoding", "utf-8"), ("X-Plex-Token", PASS_TOKEN)]), mime: mime, language: st.languageCode, label: st.displayTitle)
         }
+    }
+
+    /// Plex's own intro marker, else the file's chapter named as one (a shared server often has no markers) (#71).
+    public func intro(id: String) async throws -> ClosedRange<Int64>? {
+        guard let item = try await get(url("/library/metadata/\(encodeSegment(id))", [("includeMarkers", "1"), ("includeChapters", "1")])).items.first else { return nil }
+        NSLog("IMDKit: Plex markers: %@, chapters: %@", "\(item.markers.map(\.name))", "\(item.chapters.map(\.name))")
+        if let m = item.markers.first(where: { $0.name == "intro" && $0.end > $0.start }) { return m.start...m.end }
+        return plexChapterIntro(item.chapters)
     }
 
     func one(_ id: String, _ suffix: String = "") async throws -> PlexItem {
