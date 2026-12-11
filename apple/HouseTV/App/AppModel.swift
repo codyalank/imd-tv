@@ -33,6 +33,7 @@ final class AppModel: ObservableObject {
         use24Hour = settings.clock24h
         catchUpOn = settings.catchUpOn
         currentId = defaults.string(forKey: "currentProvider") ?? providers.first?.id
+        OpenLogos.app = self // 1.1.0 port (setup): what the open-source logos ask the app
         provisionFromLaunchArguments()
         // Dev: `-removeplaylist <name>` deletes that playlist (and its catalogue, guide and login).
         if let n = defaults.string(forKey: "removeplaylist"), let p = providers.first(where: { $0.name == n }) {

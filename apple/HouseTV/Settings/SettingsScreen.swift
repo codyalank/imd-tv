@@ -24,6 +24,8 @@ enum SettingsPage: Hashable {
         case categories, languages, yourCategories, categoryCleanup, providerCategories, categoryList(Kind)
         /// A category's channel order: one of your categories, or Favourites (nil).
         case channelOrder(String?)
+        // 1.1.0 port (setup): Channel logos › Open-source logos.
+        case openLogos
     }
     case group(SettingsGroup)
     case playlist(String)
