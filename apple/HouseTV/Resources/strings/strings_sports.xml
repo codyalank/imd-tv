@@ -13,7 +13,6 @@
     <string name="sports_favourites_title">Your teams and competitions</string>
     <string name="sports_no_favourites">No games for your teams or competitions on this day. Pick them in Favourite teams and Favourite competitions.</string>
     <string name="sports_no_games">No games on this day.</string>
-    <string name="sports_no_other_games">No other games on this day.</string>
     <string name="sports_stats">Stats / All Streams</string>
     <string name="sports_preview">Preview</string>
     <string name="sports_updated">Updated %1$s</string>
@@ -44,6 +43,12 @@
     <string name="sports_sport_cricket">Cricket</string>
     <string name="sports_show_tab">Show SportsHub</string>
     <string name="sports_show_tab_expl">The SportsHub tab in the top menu. Scores are only fetched while it is open.</string>
+    <string name="sports_spoiler_free">Spoiler-free</string>
+    <string name="sports_spoiler_free_expl">Hide scores, results, match events and recent form</string>
+    <string name="sports_reminders">Game reminders</string>
+    <string name="sports_reminders_expl">A popup 5 minutes before a followed team plays, with Watch when the guide shows it. Scores are then fetched while the app is open</string>
+    <string name="sports_reminder_body">%1$s starts at %2$s</string>
+    <string name="sports_reminder_match">Match details</string>
     <string name="sports_preview_fade">Preview fade</string>
     <string name="sports_preview_fade_expl">Fade the preview into the background, like the TV guide. Off: a framed box.</string>
     <string name="sports_sports_title">Sports</string>
@@ -52,7 +57,7 @@
     <string name="sports_fav_remove">Remove %1$s from favourites</string>
     <string name="sports_kickoff_in">Kick-off in %1$s</string>
     <string name="sports_lineups_in">Lineups in %1$s</string>
-    <string name="sports_lineups_out">Lineups are out</string>
+    <string name="sports_lineups_out">Lineups announced</string>
     <string name="sports_lineups_due">Lineups due any minute</string>
     <string name="sports_more_from_leagues">More from your competitions</string>
     <string name="sports_live_now">Live now</string>
@@ -89,4 +94,18 @@
     <string name="sports_col_ga">GA</string>
     <string name="sports_last5">Last 5</string>
     <string name="sports_region_asia">Asia</string>
+    <string name="sports_all">All sports</string>
+    <string name="sports_sport_nascar" translatable="false">NASCAR</string>
+    <string name="sports_sport_motorsport">Motorsport</string>
+    <string name="sports_sport_boxing">Boxing</string>
+    <string name="sports_sport_darts">Darts</string>
+    <string name="sports_sport_handball">Handball</string>
+    <string name="sports_sport_gaelic">Gaelic games</string>
+    <string name="sports_sport_wrestling">Wrestling</string>
+    <string name="sports_sport_lacrosse">Lacrosse</string>
+    <string name="sports_sport_baseball">Baseball</string>
+    <string name="sports_sport_rugby_league">Rugby league</string>
+    <string name="sports_sport_aussie_rules">Australian rules</string>
+    <string name="sports_sport_tennis">Tennis</string>
+    <string name="sports_no_team_list">This sport has no teams to follow.</string>
 </resources>

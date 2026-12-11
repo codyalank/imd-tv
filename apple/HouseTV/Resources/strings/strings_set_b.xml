@@ -26,6 +26,10 @@
     <string name="set_b_following">Following %1$s: changes made here are replaced at the next sync.</string>
     <string name="set_b_autoplay_title">Autoplay while scrolling</string>
     <string name="set_b_autoplay_expl">Preview the focused channel after a short pause; when off, press OK to preview</string>
+    <string name="set_b_ok_full">OK opens full screen</string>
+    <string name="set_b_ok_full_expl">One press of OK on a channel goes straight to full screen; when off, the first OK previews</string>
+    <string name="set_b_match_fps">Match frame rate</string>
+    <string name="set_b_match_fps_expl">Full screen switches the TV to the video\'s rate (25 fps plays at 50 Hz), so motion doesn\'t judder. The screen may go black for a moment</string>
     <string name="set_b_audio_decoder">Audio decoder</string>
     <string name="set_b_audio_decoder_expl">Software (FFmpeg) plays Dolby/DTS on any box; Hardware uses the box or TV first, Software when they can\'t</string>
     <string name="set_b_audio_sync">Audio sync</string>
@@ -65,6 +69,10 @@
     <string name="set_b_appearance_reset">Appearance settings reset to default</string>
     <string name="set_b_last_channel">Last channel on start</string>
     <string name="set_b_last_channel_expl">Open the last live channel full screen when the app starts</string>
+    <string name="set_b_home_live">Last channel on the home screen</string>
+    <string name="set_b_home_live_expl">The TV\'s home screen shows the channel you watched last in its Play Next row, to open it in one press. Not every launcher shows this row</string>
+    <string name="set_b_home_vod">Movies &amp; Series on the home screen</string>
+    <string name="set_b_home_vod_expl">Movies and series you\'re part-way through, in the same row</string>
     <string name="set_b_back_guide">Back in TV guide</string>
     <string name="set_b_back_guide_expl">What Back does in the live TV guide while a channel is playing</string>
     <string name="set_b_go_fullscreen">Go to full screen</string>
@@ -231,9 +239,10 @@
     <string name="set_b_confirm">Confirm</string>
     <string name="set_b_group_vod">Movies &amp; Series</string>
     <string name="set_b_use_phone">Use your phone</string>
-    <string name="set_b_phone_scan">Scan with your phone to fill in this form there.\nOr enter this address manually:\n%1$s\nThe phone must be on the same network as the TV.</string>
+    <string name="set_b_phone_scan">Scan with your phone to fill in the form there.\nOr enter this address manually:\n%1$s\nThe phone must be on the same network as the TV.</string>
     <string name="set_b_phone_send">Send to TV</string>
     <string name="set_b_phone_done">Sent. On the TV, check the details and press Save.</string>
+    <string name="set_b_phone_done_login">Sent. On the TV, check the login and carry on.</string>
     <string name="set_b_phone_blank_keeps">leave blank to keep it</string>
     <string name="set_b_parental">Parental controls</string>
     <string name="set_b_parental_expl">A PIN for rated programmes and locked categories</string>
@@ -257,6 +266,8 @@
     <string name="set_b_parental_word_hint">Unlocks if you forget the PIN</string>
     <string name="set_b_parental_bad_pin">The PIN must be 4 digits</string>
     <string name="set_b_parental_mismatch">The PINs didn\'t match, try again</string>
+    <string name="set_b_vod_tabs">Show Movies &amp; Series tabs</string>
+    <string name="set_b_vod_tabs_expl">Off hides both tabs, for live TV only. Playlists keep their movies and series</string>
     <string name="set_b_vod_sort">Sort by</string>
     <string name="set_b_vod_sort_expl">Order of movies and series in every category</string>
     <string name="set_b_vod_sort_playlist">Playlist</string>
@@ -265,7 +276,6 @@
     <string name="set_b_save">Save</string>
     <string name="set_b_watch">Watch</string>
     <string name="set_b_finish">Finish</string>
-    <string name="set_b_loading_playlist">Loading playlist…</string>
     <string name="set_b_pair_again">Pair with the master again</string>
     <string name="set_b_unreachable">%1$s isn\'t reachable: is it on with IMD TV open?</string>
     <string name="set_b_not_copied">Not copied: %1$s</string>
@@ -368,4 +378,20 @@
     <string name="set_b_stremio_no_catalogs">The add-ons on this Stremio account have no movie or series catalogs</string>
     <string name="set_b_stremio_limit">Only direct links play: titles whose add-ons offer only torrents can\'t play here.</string>
     <string name="set_b_show">Show</string>
+    <string name="set_b_autoplay_next">Auto-play next episode</string>
+    <string name="set_b_autoplay_next_expl">When an episode ends, the next one starts</string>
+    <string name="set_b_external_player">External player</string>
+    <string name="set_b_external_player_expl">Open movies and series in another video player app. Live channels: hold OK › External player. Where you left off isn\'t saved</string>
+    <string name="set_b_timeshift">Live pause and rewind</string>
+    <string name="set_b_timeshift_expl">Keeps the channel you are watching on this device\'s storage (about 4 GB an hour in HD), so you can pause and go back. Works on MPEG-TS (.ts) and HLS (.m3u8) channels, from the next channel you open. Keeps less, or nothing, when storage is nearly full.</string>
+    <string name="set_b_timeshift_min">%1$d minutes</string>
+    <string name="set_b_stremio_addon_add">Add add-ons by URL</string>
+    <string name="set_b_stremio_addon_add_expl">For Nuvio and other Stremio add-on users: no account needed</string>
+    <string name="set_b_stremio_addon">Add-on address</string>
+    <string name="set_b_stremio_addon_expl">The add-on\'s link, ending in manifest.json</string>
+    <string name="set_b_stremio_addon_bad">No Stremio add-on answered at that address</string>
+    <string name="set_b_stremio_addons">Stremio add-ons</string>
+    <string name="set_b_stremio_addon_another">Add another add-on</string>
+    <string name="set_b_stremio_addons_done">Continue</string>
+    <string name="set_b_web_page">The server sent a web page instead of the playlist. Check the address. If the same login works on another device, this network may be blocking the server.</string>
 </resources>

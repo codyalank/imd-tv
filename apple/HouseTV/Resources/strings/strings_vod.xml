@@ -133,6 +133,11 @@
     <!-- Recording: list -->
     <string name="vod_rec_status_scheduled">Scheduled</string>
     <string name="vod_rec_status_recording">Recording · ends %1$s</string>
+    <string name="vod_rec_status_saving">Saving from catch-up · %1$s</string>
+    <string name="vod_rec_resume_q">Download of %1$s was interrupted. Resume?</string>
+    <string name="vod_rec_resume">Resume download</string>
+    <string name="vod_rec_not_now">Not now</string>
+    <string name="vod_rec_reason_cant_resume">Stopped — the provider can\'t resume this download</string>
     <string name="vod_rec_status_stopped">Stopped</string>
     <string name="vod_rec_status_failed">Failed</string>
     <string name="vod_rec_reason_app_closed">Stopped — app was closed</string>
@@ -215,4 +220,7 @@
     <string name="vod_search_on_now">On now</string>
     <string name="vod_stremio_no_stream">No playable stream: this title\'s add-ons offer only torrents, or nothing</string>
     <string name="vod_btn_play_everywhere" translatable="false">Play everywhere</string>
+    <string name="vod_external_none">No app on this device can play this</string>
+    <string name="vod_skip_intro">Skip intro</string>
+    <string name="vod_next_episode">Next episode</string>
 </resources>
