@@ -25,6 +25,7 @@ final class EspnHubTests: XCTestCase {
         let cricket = SportsHub.parseCricket(fx("cricket-header.json"), league: SportsHub.league(id: "cricket/header")!)
         XCTAssertFalse(cricket.isEmpty)
         XCTAssertTrue(cricket.contains { $0.state == .post && $0.home.score != nil })
+        XCTAssertTrue(cricket.allSatisfy { Int($0.series ?? "") != nil }) // the match page 404s on "header" (#70)
     }
 
     func testBadShapesDropGamesNotTheScreen() {
@@ -254,5 +255,161 @@ final class EspnHubTests: XCTestCase {
         XCTAssertEqual(EspnHubClient.javaHash("hello"), 99162322) // "hello".hashCode() on the JVM
         XCTAssertEqual(HubDay(year: 2026, month: 3, day: 1).adding(days: -1), HubDay(year: 2026, month: 2, day: 28))
         XCTAssertEqual(HubDay(year: 2026, month: 11, day: 24).basic, "20261124")
+    }
+
+    // MARK: 1.1.0 (#68, #70, #87, #89)
+
+    func testNascarAndSportKeys() {
+        let cup = HubRace(gp: "NASCAR Cup Series at Miami", session: .race, place: ["miami"], order: [])
+        XCTAssertEqual(SportsHub.nascarMatch("NASCAR Cup Series: Miami", cup), 0)
+        XCTAssertEqual(SportsHub.nascarMatch("Live NASCAR", cup), 1)
+        XCTAssertNil(SportsHub.nascarMatch("NASCAR Truck Series: Miami", cup))
+        XCTAssertNil(SportsHub.nascarMatch("Miami Dolphins", cup))
+        XCTAssertEqual(SportsHub.league(id: "nascar/nascar-premier")!.sport.path, "racing")
+        XCTAssertEqual(HubSport.allCases.map(\.key), BSettings.allSportKeys) // the order and keys Android syncs
+    }
+
+    /// Shapes as TheSportsDB returned them (2026-11-30), trimmed.
+    func testSportsDbEventsBecomeGames() { // #68
+        func day(_ id: String, _ e: String, _ now: String) -> [HubGame] {
+            SportsHub.parseSportsDb(raw("{\"events\":[\(e)]}"), league: SportsHub.league(id: id)!, now: ms(now))
+        }
+        let gp = day("motorsport/4407", #"{"idEvent":"1","strEvent":"Valencia GP","strTimestamp":"2026-11-29T13:00:00","strTime":"13:00:00","strStatus":"FT","strVenue":"Circuit Ricardo Tormo","strHomeTeam":null,"strResult":"1\t/Raul Fernandez\t\t/Trackhouse\t/40:46.900\r\n2\t/Marc Marquez\t/Ducati"}"#, "2026-11-29T18:00:00Z").first!
+        XCTAssertEqual(gp.state, .post)
+        XCTAssertEqual(gp.race?.order.map(\.name), ["Raul Fernandez", "Marc Marquez"])
+        XCTAssertEqual(SportsHub.sdbMatch("MotoGP: Valencia", gp), 0); XCTAssertEqual(SportsHub.sdbMatch("Moto GP review", gp), 1)
+        XCTAssertNil(SportsHub.sdbMatch("Valencia v Betis", gp))
+        let ball = #"{"idEvent":"2","strEvent":"A vs B","strTimestamp":"2026-12-06T15:00:00","strTime":"15:00:00","strStatus":"NS","strHomeTeam":"TBV Lemgo","strAwayTeam":"Bergischer HC","idHomeTeam":"7","idAwayTeam":"8","intHomeScore":null}"#
+        XCTAssertEqual(["14:00", "15:30", "20:00"].map { day("handball/4533", ball, "2026-12-06T\($0):00Z").first!.state }, [.pre, .in, .post])
+        let gaa = day("gaelic/5564", #"{"idEvent":"3","strEvent":"x","strTimestamp":"2026-07-26T14:30:00","strTime":"14:30:00","strStatus":"FT","strHomeTeam":"Kerry GAA Football","strAwayTeam":"Mayo GAA Football","intHomeScore":"1","intAwayScore":"1"}"#, "2026-07-27T00:00:00Z").first!
+        XCTAssertEqual(gaa.home.name, "Kerry"); XCTAssertNil(gaa.home.score) // goals without points
+        let fight = day("boxing/4445", #"{"idEvent":"4","strEvent":"Conah Walker vs Alexis Rocha","strTimestamp":"2026-12-05T00:00:00","strTime":"00:00:00","strStatus":null,"strHomeTeam":null}"#, "2026-12-05T12:00:00Z").first!
+        XCTAssertEqual(fight.home.name, "Conah Walker"); XCTAssertEqual(fight.away.name, "Alexis Rocha")
+        XCTAssertFalse(fight.timed); XCTAssertEqual(fight.state, .pre)
+        XCTAssertTrue(SportsHub.parseSportsDb(raw(#"{"events":null}"#), league: SportsHub.league(id: "darts/4554")!).isEmpty)
+    }
+
+    func testCricketScoreSplitsFromItsOvers() { // #70
+        func side(_ score: String?) -> HubSide { HubSide(id: "1", name: "A", short: "A", abbr: "A", logo: nil, score: score) }
+        XCTAssertEqual(side("78 (23.2/50 ov, target 224)").shortScore, "78")
+        XCTAssertEqual(side("78 (23.2/50 ov, target 224)").overs, "23.2/50 ov, target 224")
+        XCTAssertEqual(side("250 & 123/3").shortScore, "250 & 123/3")
+        XCTAssertEqual(side("2").overs, "")
+        XCTAssertEqual(side(nil).shortScore, "")
+    }
+
+    func testATestMatchStaysOnTodayWhileItIsPlayed() { // #68
+        let utc = TimeZone(identifier: "UTC")!
+        let day = HubDay(year: 2026, month: 11, day: 27)
+        func on(_ state: HubGameState, _ d: HubDay, _ today: HubDay) -> Bool {
+            var g = SportsHub.parseCricket(fx("cricket-header.json"), league: SportsHub.league(id: "cricket/header")!).first!
+            g.start = ms("2026-11-27T05:00:00Z"); g.state = state
+            return SportsHub.cricketOn(g, day: d, today: today, utc)
+        }
+        XCTAssertTrue(on(.pre, day, day))
+        XCTAssertTrue(on(.in, day.adding(days: 3), day.adding(days: 3)))
+        XCTAssertFalse(on(.in, day.adding(days: 4), day.adding(days: 3))) // not tomorrow
+        XCTAssertFalse(on(.post, day.adding(days: 3), day.adding(days: 3)))
+    }
+
+    func testTheSportsDbLimit() {
+        var l = HubRequestLimit(max: 3, windowMs: 60_000)
+        XCTAssertTrue((0...2).allSatisfy { l.take(1_000 * Int64($0)) })
+        XCTAssertFalse(l.take(3_000))
+        XCTAssertEqual(l.until, 60_001)
+        XCTAssertFalse(l.take(59_000))
+        XCTAssertTrue(l.take(60_500)) // the first is a minute old
+        XCTAssertFalse(l.take(60_600))
+        l.refused(100_000, seconds: 120)
+        XCTAssertFalse(l.take(219_000))
+        XCTAssertTrue(l.take(220_000))
+    }
+
+    private func at(_ iso: String, _ state: HubGameState = .pre, _ detail: String = "") -> HubGame {
+        let s = HubSide(id: "1", name: "A", short: "A", abbr: "A", logo: nil, score: nil)
+        return HubGame(id: iso, league: SportsHub.league(id: "handball/4533")!, leagueName: "X", leagueLogo: nil, start: ms(iso), state: state,
+                       detail: detail, home: s, away: s, broadcasts: [])
+    }
+
+    func testTennisIsTheToursSinglesOfTheDay() {
+        let utc = TimeZone(identifier: "UTC")!, d = HubDay(year: 2026, month: 9, day: 1)
+        let men = SportsHub.parseTennis(fx("scoreboard-tennis.json"), league: SportsHub.league(id: "tennis/atp")!, day: d, utc)
+        let women = SportsHub.parseTennis(fx("scoreboard-tennis.json"), league: SportsHub.league(id: "tennis/wta")!, day: d, utc)
+        XCTAssertEqual(men.count, 3); XCTAssertEqual(women.count, 3)
+        XCTAssertTrue(men.allSatisfy { m in !women.contains { $0.id == m.id } })
+        XCTAssertTrue(men.allSatisfy {
+            $0.state == .post && $0.home.logo != nil && $0.detail.range(of: #"^(\d+-\d+ ?)+$"#, options: .regularExpression) != nil
+                && max(Int($0.home.score!)!, Int($0.away.score!)!) >= 2
+        })
+        XCTAssertEqual(men.first?.leagueName, "US Open · ATP")
+        XCTAssertTrue(SportsHub.parseTennis(fx("scoreboard-tennis.json"), league: SportsHub.league(id: "tennis/atp")!, day: d.adding(days: 1), utc).isEmpty)
+        XCTAssertEqual(SportsHub.tennisMatch("\(men[0].home.name) v \(men[0].away.name)", men[0]), 0)
+        XCTAssertEqual(SportsHub.tennisMatch("Live Tennis: US Open", men[0]), 1); XCTAssertNil(SportsHub.tennisMatch("US Open golf", men[0]))
+    }
+
+    func testAFullSportsDbDayAsksForItsRounds() {
+        func day(_ rounds: String...) -> JSONValue { raw("{\"events\":[" + rounds.map { "{\"intRound\":\"\($0)\",\"strSeason\":\"2026\"}" }.joined(separator: ",") + "]}") }
+        XCTAssertEqual(SportsHub.sdbRounds(day("15", "15", "15")), [HubRound(round: "15", season: "2026")])
+        XCTAssertEqual(SportsHub.sdbRounds(day("15", "15")), []) // not full
+        XCTAssertTrue(SportsHub.roundPerEvent(SportsHub.sdbRounds(day("121", "122", "123")))) // boxing: a round per card
+        XCTAssertFalse(SportsHub.roundPerEvent(SportsHub.sdbRounds(day("15", "15", "15"))))
+        XCTAssertEqual(SportsHub.sdbRounds(day("0", "0", "0")), [])
+        XCTAssertEqual(SportsHub.sdbRounds(raw(#"{"events":null}"#)), [])
+    }
+
+    func testSportsDbNextEventRulesDaysOut() {
+        let d = HubDay(year: 2026, month: 12, day: 5)
+        XCTAssertFalse(SportsHub.sdbMayPlay(raw(#"{"events":null}"#), day: d))
+        XCTAssertFalse(SportsHub.sdbMayPlay(raw(#"{"events":[{"dateEvent":"2027-03-06"}]}"#), day: d))
+        XCTAssertTrue(SportsHub.sdbMayPlay(raw(#"{"events":[{"dateEvent":"2026-12-07"}]}"#), day: d)) // its practice may be on the 5th
+        XCTAssertTrue(SportsHub.sdbMayPlay(raw(#"{"events":[{"dateEvent":"2026-12-03"}]}"#), day: d))
+        XCTAssertTrue(SportsHub.sdbMayPlay(raw(#"{"events":[{"dateEvent":null}]}"#), day: d))
+    }
+
+    func testSportsDbDaysKeepUnlessAScoreIsToCome() {
+        let t = HubDay(year: 2026, month: 12, day: 5); let h: Int64 = 3_600_000
+        XCTAssertEqual(SportsHub.sdbMaxAge(nil, day: t, today: t), 0)
+        XCTAssertEqual(SportsHub.sdbMaxAge([], day: t, today: t), 6 * h)
+        XCTAssertEqual(SportsHub.sdbMaxAge([at("2026-12-05T15:00:00Z")], day: t, today: t), h / 2)
+        XCTAssertEqual(SportsHub.sdbMaxAge([at("2026-12-05T15:00:00Z", .post)], day: t, today: t), h / 2) // over by the clock, no result yet
+        XCTAssertEqual(SportsHub.sdbMaxAge([at("2026-12-05T15:00:00Z", .post, "FT")], day: t, today: t), 6 * h)
+        XCTAssertEqual(SportsHub.sdbMaxAge([at("2026-12-06T15:00:00Z")], day: t.adding(days: 1), today: t), 6 * h)
+        XCTAssertEqual(SportsHub.sdbMaxAge([], day: t.adding(days: -2), today: t), .max)
+    }
+
+    func testGamesAfterMidnightAreInEspnsDayBefore() {
+        func l(_ id: String) -> HubLeague { SportsHub.league(id: id)! }
+        XCTAssertTrue(SportsHub.startsTheDayBefore(l("basketball/nba"), offsetHours: 0)); XCTAssertTrue(SportsHub.startsTheDayBefore(l("soccer/usa.1"), offsetHours: 0))
+        XCTAssertFalse(SportsHub.startsTheDayBefore(l("soccer/eng.1"), offsetHours: 0)); XCTAssertTrue(SportsHub.startsTheDayBefore(l("soccer/eng.1"), offsetHours: 10))
+        XCTAssertFalse(SportsHub.startsTheDayBefore(l("tennis/atp"), offsetHours: 10)); XCTAssertFalse(SportsHub.startsTheDayBefore(l("handball/4533"), offsetHours: 10))
+        let now = ms("2026-12-05T00:40:00Z")
+        XCTAssertEqual(SportsHub.spillMaxAge([at("2026-12-05T00:30:00Z", .in)], now: now), 0)
+        XCTAssertEqual(SportsHub.spillMaxAge([at("2026-12-05T00:41:00Z")], now: now), 0)
+        XCTAssertEqual(SportsHub.spillMaxAge([at("2026-12-05T03:00:00Z")], now: now), 30 * 60_000)
+        XCTAssertEqual(SportsHub.spillMaxAge([at("2026-12-05T00:10:00Z", .post)], now: now), 6 * 3_600_000)
+    }
+
+    func testLeaguesAreUniqueAndEveryRegionHasAName() {
+        XCTAssertEqual(SportsHub.leagues.count, Set(SportsHub.leagues.map(\.id)).count)
+        // The team picker and the tables list them without their country.
+        let byName = Dictionary(grouping: SportsHub.leagues, by: { "\($0.sport.key)|\($0.name)" })
+        XCTAssertEqual(byName.filter { $0.value.count > 1 }.map(\.key), [])
+        let named: Set<HubRegion> = [.none, .england, .scotland, .europe, .asia, .international]
+        XCTAssertTrue(HubRegion.allCases.allSatisfy { named.contains($0) || $0.country != nil })
+    }
+
+    func testCricketPanelLeavesYouthAndClubsOut() {
+        let games = SportsHub.parseCricketPanel(fx("cricket-panel.json"), league: SportsHub.league(id: "cricket/header")!)
+        XCTAssertEqual(games.map(\.home.name), ["Namibia", "South Africa", "Baroda"]) // internationals first
+        XCTAssertEqual(games.first?.series, "21320")
+        XCTAssertEqual(games.first?.leagueName, "ICC Cricket World Cup Qualifier Play-off")
+    }
+
+    func testOnlySomeSportsKickOff() {
+        XCTAssertEqual(HubSport.allCases.filter(SportsHub.kicksOff), [.football, .americanFootball, .rugby, .rugbyLeague])
+        XCTAssertFalse(SportsHub.hasTeams(SportsHub.league(id: "tennis/atp")!)); XCTAssertFalse(SportsHub.hasTeams(SportsHub.league(id: "darts/4554")!))
+        XCTAssertTrue(SportsHub.hasTeams(SportsHub.league(id: "australian-football/afl")!))
+        XCTAssertEqual(SportsHub.tableCell("percentage", "137.200"), "137.2") // 12cdd79: AFL's percentage fits its column
+        XCTAssertEqual(SportsHub.tableCell("points", "137.200"), "137.200")
     }
 }

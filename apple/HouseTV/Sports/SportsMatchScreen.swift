@@ -20,11 +20,14 @@ struct SportsMatchScreen: View {
         ZStack(alignment: .topLeading) {
             ThemeBackground()
             if let game {
+                // Spoiler-free (#90): no scores, stats, events or form.
+                let spoilerFree = app.settings.spoilerFree
                 let m = vm.hub.match.flatMap { $0.value.game?.id == nil || $0.value.game?.id == id ? $0 : nil }
+                    .map { f in spoilerFree ? HubFetched(value: f.value.spoilerFree(), updatedAt: f.updatedAt, stale: f.stale) : f }
                 if m == nil && !vm.hub.matchFailed {
                     Spinner(size: 24.dp, color: colors.muted.color).frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if let m {
-                    content(m, m.value.game ?? game)
+                    content(m, m.value.game ?? vm.sf(game))
                 } else {
                     unavailable
                 }
@@ -224,23 +227,29 @@ struct TeamsPanel: View {
                 HubBadge(url: g.leagueLogo, size: 44.dp)
                 Spacer(minLength: 0)
                 VStack(alignment: .trailing, spacing: 0) {
-                    Text(g.state == .pre ? dayDate(g.start) + " " + clockTime(g.start) : g.detail).font(.inter(13, .bold))
+                    Text(g.state == .pre ? startLine(g) : g.detail).font(.inter(13, .bold))
                         .foregroundStyle(g.state == .in ? colors.accent.color : colors.muted.color).lineLimit(1)
                     if let s = staleSince { Text(S.s("sports_updated", clockTime(s))).font(.inter(10)).foregroundStyle(colors.muted.color) }
                 }
             }
             .padding(.bottom, 10.dp)
             ForEach(Array(teams.enumerated()), id: \.offset) { _, t in
+                let side = t.side.id == g.away.id ? g.away : g.home
+                // Two innings ("356 & 307/5d") leave no room beside the name: the score goes under it (#70).
+                let below = side.shortScore.contains("&")
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 0) {
                         HubBadge(url: t.side.logo, size: 32.dp)
-                        Text(t.side.name).font(.inter(15, .bold)).foregroundStyle(.white).lineLimit(2).padding(.leading, 8.dp)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        if g.state != .pre {
-                            Text((t.side.id == g.away.id ? g.away.score : g.home.score) ?? "").font(.inter(22, .bold)).foregroundStyle(.white).padding(.leading, 6.dp)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(t.side.name).font(.inter(15, .bold)).foregroundStyle(.white).lineLimit(2)
+                            if below && g.state != .pre { score(side, below: true, alignment: .leading) }
                         }
+                        .padding(.leading, 8.dp).frame(maxWidth: .infinity, alignment: .leading)
+                        if g.state != .pre && !below { score(side, below: false, alignment: .trailing).padding(.leading, 6.dp) }
                     }
-                    Text(S.s("sports_recent_form")).font(.inter(11)).foregroundStyle(colors.muted.color).padding(.top, 6.dp).padding(.bottom, 3.dp)
+                    if !t.form.isEmpty {
+                        Text(S.s("sports_recent_form")).font(.inter(11)).foregroundStyle(colors.muted.color).padding(.top, 6.dp).padding(.bottom, 3.dp)
+                    }
                     ForEach(Array(t.form.prefix(5).enumerated()), id: \.offset) { _, f in
                         HStack(spacing: 0) {
                             Text(f.result).font(.inter(10, .bold)).foregroundStyle(.white).frame(width: 18.dp)
@@ -257,6 +266,14 @@ struct TeamsPanel: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .hubPanel()
     }
+
+    /// The score, and a cricket score's overs in small print under it (#70).
+    private func score(_ side: HubSide, below: Bool, alignment: HorizontalAlignment) -> some View {
+        VStack(alignment: alignment, spacing: 0) {
+            Text(side.shortScore).font(.inter(below ? 18 : 22, .bold)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
+            if !side.overs.isEmpty { Text(side.overs).font(.inter(10)).foregroundStyle(theme.colors.muted.color).lineLimit(1) }
+        }
+    }
 }
 
 /// A team's card: the lineup on a pitch (football), else the stats; the subs on the right.
@@ -271,6 +288,8 @@ struct TeamCard: View {
     var body: some View {
         let colors = theme.colors
         let football = g.league.sport == .football
+        // Before kick-off only (bcb1fd5): "about an hour before", then "due any minute".
+        let soon: String? = football && g.state == .pre ? (nowMs() < SportsHub.lineupsAt(g) ? "sports_lineup_soon" : "sports_lineups_due") : nil
         HStack(spacing: 0) {
             ZStack {
                 if football && !t.starters.isEmpty {
@@ -280,10 +299,10 @@ struct TeamCard: View {
                 } else if !stats.isEmpty {
                     VStack(alignment: .leading, spacing: 0) {
                         StatBars(stats: stats, home: home).frame(maxHeight: .infinity, alignment: .top)
-                        if football { Text(S.s("sports_lineup_soon")).font(.inter(11)).foregroundStyle(colors.muted.color) }
+                        if let soon { Text(S.s(soon)).font(.inter(11)).foregroundStyle(colors.muted.color) }
                     }
                 } else {
-                    Text(S.s(football ? "sports_lineup_soon" : "sports_no_stats")).font(.inter(12)).foregroundStyle(colors.muted.color)
+                    Text(S.s(soon ?? "sports_no_stats")).font(.inter(12)).foregroundStyle(colors.muted.color)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -532,7 +551,7 @@ struct RacePanel: View {
                 HubBadge(url: g.leagueLogo, size: 44.dp)
                 Text(r.gp).font(.inter(17, .bold)).foregroundStyle(.white).padding(.top, 6.dp)
                 Text(sessionName(r)).font(.inter(14)).foregroundStyle(.white)
-                Text(g.state == .pre ? dayDate(g.start) + " " + clockTime(g.start) : g.detail).font(.inter(13, .bold))
+                Text(g.state == .pre ? startLine(g) : g.detail).font(.inter(13, .bold))
                     .foregroundStyle(g.state == .in ? colors.accent.color : colors.muted.color)
                 if let s = staleSince { Text(S.s("sports_updated", clockTime(s))).font(.inter(10)).foregroundStyle(colors.muted.color) }
                 Spacer(minLength: 0)

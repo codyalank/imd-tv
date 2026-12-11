@@ -47,18 +47,20 @@ final class SportsHubLogicTests: XCTestCase {
 
     func testPollDelays() {
         let now: Int64 = 1_000_000_000
-        XCTAssertEqual(SportsHub.pollDelayMs(got: false, games: [], heroes: [], lineupsOut: [:], now: now), 60_000)
-        XCTAssertEqual(SportsHub.pollDelayMs(got: true, games: [g("x", .in, now - 1)], heroes: [], lineupsOut: [:], now: now), 60_000)
-        XCTAssertEqual(SportsHub.pollDelayMs(got: true, games: [], heroes: [], lineupsOut: [:], now: now), 15 * 60_000)
-        XCTAssertEqual(SportsHub.pollDelayMs(got: true, games: [g("x", .pre, now + 5 * 60_000)], heroes: [], lineupsOut: [:], now: now), 5 * 60_000 + 30_000)
-        XCTAssertEqual(SportsHub.pollDelayMs(got: true, games: [g("x", .pre, now + 3_600_000)], heroes: [], lineupsOut: [:], now: now), 15 * 60_000)
-        // A favourite's lineups due (kick-off in an hour): every 5 min until they're out.
+        func got(_ games: [HubGame], stale: Bool = false) -> HubFetched<[HubGame]> { HubFetched(value: games, updatedAt: now, stale: stale) }
+        XCTAssertEqual(SportsHub.pollDelayMs(got: nil, games: [], now: now), 60_000)
+        XCTAssertEqual(SportsHub.pollDelayMs(got: got([], stale: true), games: [], now: now), 60_000) // some league refused
+        XCTAssertEqual(SportsHub.pollDelayMs(got: got([]), games: [g("x", .in, now - 1)], now: now), 60_000)
+        XCTAssertEqual(SportsHub.pollDelayMs(got: got([]), games: [], now: now), 15 * 60_000)
+        XCTAssertEqual(SportsHub.pollDelayMs(got: got([]), games: [g("x", .pre, now + 5 * 60_000)], now: now), 5 * 60_000 + 30_000)
+        XCTAssertEqual(SportsHub.pollDelayMs(got: got([]), games: [g("x", .pre, now + 3_600_000)], now: now), 15 * 60_000)
+        // Leagues TheSportsDB's limit left out: as soon as it allows (#68).
+        XCTAssertEqual(SportsHub.pollDelayMs(got: got([]), games: [], now: now, limitedUntil: now + 20_000, sdb: true), 20_500)
+        XCTAssertEqual(SportsHub.pollDelayMs(got: got([]), games: [], now: now, limitedUntil: now + 20_000, sdb: false), 15 * 60_000)
         let hero = g("h", .pre, now + 3_600_000)
-        XCTAssertEqual(SportsHub.pollDelayMs(got: true, games: [hero], heroes: [hero], lineupsOut: [:], now: now), 5 * 60_000)
-        XCTAssertEqual(SportsHub.pollDelayMs(got: true, games: [hero], heroes: [hero], lineupsOut: ["h": true], now: now), 15 * 60_000)
-        XCTAssertEqual(SportsHub.lineupsDue([hero], lineupsOut: [:], now: now).map(\.id), ["h"])
         XCTAssertEqual(SportsHub.lineupsAt(hero), hero.start - 75 * 60_000)
-        XCTAssertEqual(SportsHub.matchPollDelayMs(g("m", .pre, now + 10_000), now: now), 60_000)
+        XCTAssertEqual(SportsHub.matchPollDelayMs(g("m", .pre, now + 10_000), now: now), 2 * 60_000) // lineups due, not out
+        XCTAssertEqual(SportsHub.matchPollDelayMs(g("m", .pre, now + 10_000), now: now, lineupsKnown: true), 60_000)
         XCTAssertEqual(SportsHub.matchPollDelayMs(g("m", .post, now), now: now), 15 * 60_000)
         XCTAssertTrue(SportsHub.over(g("o", .post, now - 4 * 3_600_000), now: now))
         XCTAssertFalse(SportsHub.over(g("o", .post, now - 3_600_000), now: now))
@@ -96,6 +98,70 @@ final class SportsHubLogicTests: XCTestCase {
         var found: [String: String] = [:]
         SportsHub.addForm(&found, from: [b, a, g("3", .pre, 300)])
         XCTAssertEqual(found, ["t1": "LLDWW", "t2": "WD"]) // the latest game's five, oldest first
+    }
+
+    // BoxGamesTest.kt (254c20c)
+    func testFavouritesAloneUntilAGameIsPicked() {
+        let favs = [g("f1", .pre, 0), g("f2", .pre, 0)]
+        XCTAssertEqual(SportsHub.boxGames(favs, picked: nil).map(\.id), ["f1", "f2"])
+        XCTAssertEqual(SportsHub.boxGames(favs, picked: g("x", .pre, 0)).map(\.id), ["f1", "f2", "x"]) // a picked game goes below
+        XCTAssertEqual(SportsHub.boxGames(favs, picked: g("f1", .in, 0)).map(\.id), ["f1", "f2"]) // not shown twice
+    }
+
+    // LineupCheckTest.kt (bcb1fd5)
+    func testLineupsAreAskedFrom90MinutesBeforeFootballOnly() {
+        let kickOff: Int64 = 100 * 60 * 60_000
+        func game(_ s: HubSport, _ state: HubGameState = .pre, timed: Bool = true) -> HubGame {
+            var x = g("1", state, kickOff); x.league = HubLeague(sport: s, slug: "x", name: "X"); x.timed = timed; return x
+        }
+        func before(_ min: Int64) -> Int64 { kickOff - min * 60_000 }
+        XCTAssertEqual(SportsHub.nextLineupCheck(game(.football), now: before(120)), 30 * 60_000)
+        XCTAssertEqual(SportsHub.nextLineupCheck(game(.football), now: before(45)), SportsHub.lineupSettle)
+        XCTAssertEqual(SportsHub.nextLineupCheck(game(.football), now: kickOff + 60_000), SportsHub.lineupSettle)
+        XCTAssertNil(SportsHub.nextLineupCheck(game(.football, .in), now: before(0)))
+        XCTAssertNil(SportsHub.nextLineupCheck(game(.basketball), now: before(45)))
+        XCTAssertNil(SportsHub.nextLineupCheck(game(.football, timed: false), now: before(45)))
+        XCTAssertNil(SportsHub.nextLineupCheck(game(.handball), now: before(45)))
+    }
+
+    // RemindableTest.kt (#96)
+    func testRemindableIsAFollowedTeamBeforeAKnownStart() {
+        let villa = HubSide(id: "362", name: "Aston Villa", short: "Villa", abbr: "AVL", logo: nil, score: nil)
+        func game(_ state: HubGameState, timed: Bool = true) -> HubGame { var x = g("g", state, 0, home: villa); x.timed = timed; return x }
+        let keys: Set<String> = ["soccer:362"]
+        XCTAssertTrue(SportsHub.remindable(game(.pre), keys: keys))
+        XCTAssertFalse(SportsHub.remindable(game(.pre), keys: ["soccer:9"]))
+        XCTAssertFalse(SportsHub.remindable(game(.in), keys: keys))
+        XCTAssertFalse(SportsHub.remindable(game(.pre, timed: false), keys: keys))
+        XCTAssertEqual(SportsHub.reminderSports(["soccer:362", "racing:1", "nascar:2"]), [.football, .f1, .nascar])
+    }
+
+    /// All sports (#68): Games shows every sport switched on; the other pages stay one sport's.
+    func testAllSportsAndQuietLeagues() {
+        let p = HubPrefs(sports: ["hockey", "soccer", "tennis"], sport: SportsHub.allSports)
+        XCTAssertEqual(SportsHub.gameSports(p), [.football, .hockey, .tennis])
+        XCTAssertEqual(SportsHub.sport(p), .football)
+        XCTAssertEqual(SportsHub.gameSports(HubPrefs(sport: "hockey")), [.hockey])
+        let leagues = SportsHub.dayLeagues([.football, .hockey], HubPrefs())
+        XCTAssertTrue(leagues.contains { $0.sport == .hockey } && leagues.contains { $0.sport == .football })
+        let now: Int64 = 1_000_000
+        var on = g("on", .in, now); on.league = SportsHub.league(id: "hockey/nhl")!
+        let shown = HubFetched(value: [on], updatedAt: now, stale: false)
+        let quiet = SportsHub.quietLeagues(leagues, sports: 2, shown: shown, now: now)
+        XCTAssertFalse(quiet.contains(on.league)); XCTAssertEqual(quiet.count, leagues.count - 1)
+        XCTAssertTrue(SportsHub.quietLeagues(leagues, sports: 1, shown: shown, now: now).isEmpty)
+        XCTAssertTrue(SportsHub.quietLeagues(leagues, sports: 2, shown: HubFetched(value: [], updatedAt: now, stale: true), now: now).isEmpty)
+    }
+
+    func testWatchQueriesPerSport() {
+        let gp = SportsHub.parseSportsDb(try! SportsHub.json(Data(#"{"events":[{"idEvent":"1","strEvent":"Valencia GP","strTimestamp":"2026-11-29T13:00:00"}]}"#.utf8)),
+                                         league: SportsHub.league(id: "motorsport/4407")!).first!
+        XCTAssertEqual(SportsHub.watchQueries(gp), ["motogp", "moto gp"])
+        XCTAssertEqual(SportsHub.watchStrength("MotoGP: Valencia", gp), 0)
+        var cup = g("n", .pre, 0); cup.league = SportsHub.league(id: "nascar/nascar-premier")!
+        cup.race = HubRace(gp: "NASCAR Cup Series at Miami", session: .race, place: ["miami"], order: [])
+        XCTAssertEqual(SportsHub.watchQueries(cup), ["nascar"])
+        XCTAssertEqual(SportsHub.watchStrength("NASCAR Cup Series: Miami", cup), 0)
     }
 
     @MainActor

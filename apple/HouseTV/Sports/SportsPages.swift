@@ -102,21 +102,26 @@ extension SportsVM {
 
     // MARK: Settings
 
-    /// The settings rows: four switches, then one per sport.
-    var settingsCount: Int { 4 + HubSport.allCases.count }
+    /// The switches above the sports (SportsSettingsRows' order: Game reminders and Spoiler-free after the tab, 1.1.0).
+    static let switchRows = 6
+    /// The settings rows: the switches, then one per sport.
+    var settingsCount: Int { Self.switchRows + HubSport.allCases.count }
     static let settingRowH = 58.0, settingGap = 6.0, settingHeadH = 30.0
     static func settingTop(_ i: Int) -> Double {
-        i < 4 ? Double(i) * (settingRowH + settingGap) : 4 * (settingRowH + settingGap) + settingHeadH + Double(i - 4) * (settingRowH + settingGap)
+        let n = switchRows
+        return i < n ? Double(i) * (settingRowH + settingGap) : Double(n) * (settingRowH + settingGap) + settingHeadH + Double(i - n) * (settingRowH + settingGap)
     }
 
     func toggleSetting(_ i: Int) {
         switch i {
         case 0: update { $0.sportsTab.toggle() }
-        case 1: update { $0.sportsPreviewFade.toggle() }
-        case 2: update { $0.sportsTeamResults.toggle() }
-        case 3: update { $0.sportsFocusPreview.toggle() }
+        case 1: update { $0.sportsReminders.toggle() }
+        case 2: update { $0.spoilerFree.toggle() }
+        case 3: update { $0.sportsPreviewFade.toggle() }
+        case 4: update { $0.sportsTeamResults.toggle() }
+        case 5: update { $0.sportsFocusPreview.toggle() }
         default:
-            let sp = HubSport.allCases[i - 4]
+            let sp = HubSport.allCases[i - Self.switchRows]
             let on = sportsOn
             // The last sport can't be switched off: Change sport needs one.
             if on.contains(sp.key) { if on.count > 1 { update { $0.sports = on.subtracting([sp.key]) } } }
@@ -149,7 +154,11 @@ struct SportsTeamsPage: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(S.s("sports_your_teams")).font(.inter(13, .medium)).foregroundStyle(.white).frame(height: 18.dp)
                 let mine = vm.mine
-                if mine.isEmpty {
+                // Sports without teams (golf, tennis, TheSportsDB's) say so below instead (12cdd79).
+                let teamless = shown.map { !SportsHub.hasTeams($0) && $0.sport != .cricket } ?? false
+                if mine.isEmpty && teamless {
+                    Color.clear.frame(height: 39.dp)
+                } else if mine.isEmpty {
                     Text(S.s("sports_no_teams")).font(.inter(12)).foregroundStyle(colors.muted.color).padding(.vertical, 6.dp).frame(height: 39.dp)
                 } else {
                     HStack(spacing: 6.dp) {
@@ -161,7 +170,7 @@ struct SportsTeamsPage: View {
                     .padding(.vertical, 6.dp).frame(height: 39.dp)
                 }
                 if let list = vm.sortedTeams {
-                    if list.isEmpty { Text(S.s("sports_unavailable")).font(.inter(12)).foregroundStyle(colors.muted.color) }
+                    if list.isEmpty { Text(S.s(teamless ? "sports_no_team_list" : "sports_unavailable")).font(.inter(12)).foregroundStyle(colors.muted.color) }
                     else { grid(list) }
                 } else {
                     Spinner(size: 20.dp, color: colors.muted.color).padding(20.dp)
@@ -325,7 +334,7 @@ struct SportsStandingsPage: View {
                 case .header:
                     TableLine(rank: "#", logo: nil, name: "", cols: heads, header: true, form: football ? S.s("sports_last5") : nil, bold: bold)
                 case .row(let r):
-                    TableLine(rank: r.rank > 0 ? "\(r.rank)" : "", logo: r.team.logo, name: r.team.name, cols: cols.map { r.stats[$0] ?? "" },
+                    TableLine(rank: r.rank > 0 ? "\(r.rank)" : "", logo: r.team.logo, name: r.team.name, cols: cols.map { SportsHub.tableCell($0, r.stats[$0] ?? "") },
                               focused: isF(.standRow(ri)), fav: fav.contains(SportsHub.teamKey(sport, r.team.id)), zone: hubColour(r.zone),
                               form: football ? (vm.form[r.team.id] ?? "") : nil, bold: bold)
                 }
@@ -393,15 +402,17 @@ struct SportsSettingsPage: View {
         let on = vm.sportsOn
         VStack(alignment: .leading, spacing: SportsVM.settingGap.dp) {
             row(0, "sports_show_tab", "sports_show_tab_expl", s.sportsTab)
-            row(1, "sports_preview_fade", "sports_preview_fade_expl", s.sportsPreviewFade)
-            row(2, "sports_team_results", "sports_team_results_expl", s.sportsTeamResults)
-            row(3, "sports_focus_preview", "sports_focus_preview_expl", s.sportsFocusPreview)
+            row(1, "sports_reminders", "sports_reminders_expl", s.sportsReminders)
+            row(2, "sports_spoiler_free", "sports_spoiler_free_expl", s.spoilerFree)
+            row(3, "sports_preview_fade", "sports_preview_fade_expl", s.sportsPreviewFade)
+            row(4, "sports_team_results", "sports_team_results_expl", s.sportsTeamResults)
+            row(5, "sports_focus_preview", "sports_focus_preview_expl", s.sportsFocusPreview)
             Text(S.s("sports_sports_title")).font(.inter(14)).foregroundStyle(theme.colors.muted.color)
                 .padding(.leading, 4.dp).frame(height: (SportsVM.settingHeadH - SportsVM.settingGap).dp, alignment: .bottomLeading)
             ForEach(Array(HubSport.allCases.enumerated()), id: \.offset) { k, sp in
                 let isOn = on.contains(sp.key)
                 HubSwitchRow(title: sportName(sp), explanation: S.s("sports_sport_shown_expl"), on: isOn, enabled: !isOn || on.count > 1,
-                             focused: isF(.setting(4 + k)))
+                             focused: isF(.setting(SportsVM.switchRows + k)))
                     .frame(height: SportsVM.settingRowH.dp)
             }
         }

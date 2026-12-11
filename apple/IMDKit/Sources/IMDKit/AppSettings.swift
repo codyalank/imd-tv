@@ -203,6 +203,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var sportsPreviewFade = true
     public var sportsTeamResults = false
     public var sportsFocusPreview = true
+    // 1.1.0 port (sports): Spoiler-free (#90), Game reminders (#96), and the sports known when `sports` was saved, so one
+    // added since starts switched on (Android's sports_known; never synced).
+    public var spoilerFree = false
+    public var sportsReminders = false
+    public var sportsKnown: Set<String> = Set(BSettings.allSportKeys)
     public var audioDelayMs = 0
     public var channelAudioDelays = ""
     public var bufferSeconds = 0
@@ -244,6 +249,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
         sportsSport = v("sportsSport", sportsSport); sportsLeagues = v("sportsLeagues", sportsLeagues); sportsTeams = v("sportsTeams", sportsTeams)
         sportsPreviewFade = v("sportsPreviewFade", sportsPreviewFade); sportsTeamResults = v("sportsTeamResults", sportsTeamResults)
         sportsFocusPreview = v("sportsFocusPreview", sportsFocusPreview); audioDelayMs = v("audioDelayMs", audioDelayMs)
+        // 1.1.0 port (sports): settings saved before then knew the 0.9.1 sports only.
+        spoilerFree = v("spoilerFree", spoilerFree); sportsReminders = v("sportsReminders", sportsReminders)
+        let known = v("sportsKnown", Set(BSettings.sportKeys091))
+        if !sports.isEmpty { sports.formUnion(Set(BSettings.allSportKeys).subtracting(known)) }
         channelAudioDelays = v("channelAudioDelays", channelAudioDelays); bufferSeconds = v("bufferSeconds", bufferSeconds)
         lastLiveEntryKey = v("lastLiveEntryKey", lastLiveEntryKey)
     }
