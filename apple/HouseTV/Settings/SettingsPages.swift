@@ -263,6 +263,11 @@ struct SettingsBuilder {
         return all.first { !$0.hasPrefix("OK") } ?? all.first
     }
 
+    /// 1.1.0 port (guide): why an update isn't running (#113), as the guide's status line says it.
+    private func guideWaitText(_ w: Int64) -> String {
+        (w == AppGuide.waitingForNetwork ? S.s("live_guide_waiting") : S.s("live_guide_retry", clockTime(w))).trimmingCharacters(in: .whitespaces)
+    }
+
     private func refresh(_ ps: [Provider]) {
         Task { for p in ps { await app.refreshGuideNow(p) }; live.reload() }
     }
@@ -272,7 +277,7 @@ struct SettingsBuilder {
         let srcs = cur.map { sources($0.id) } ?? []
         let all = guideProviders.reduce(0) { $0 + sources($1.id).count }
         var r: [SRow] = [
-            Rows.action("epg.now", S.s("set_a_update_now"), guide.updating ? S.s("set_a_updating_guide") : guideStatus(srcs) ?? S.s("set_a_download_guide"),
+            Rows.action("epg.now", S.s("set_a_update_now"), guide.waiting.map(guideWaitText) ?? (guide.updating ? S.s("set_a_updating_guide") : guideStatus(srcs) ?? S.s("set_a_download_guide")),
                         busy: guide.updating) { if let cur { refresh([cur]) } },
             Rows.page("epg.sources", S.s("set_a_epg_sources"), S.s("set_a_epg_sources_expl"), value: "\(all)") {
                 let ps = guideProviders
@@ -292,6 +297,10 @@ struct SettingsBuilder {
         }
         r.append(Rows.toggle("epg.borrow", S.s("set_a_borrow_guide"), S.s("set_a_borrow_guide_expl"), s.borrowSiblingGuide) { on in
             set { $0.borrowSiblingGuide = on }; refresh(guideProviders)
+        })
+        // 1.1.0 port (guide): channel name as guide for event channels
+        r.append(Rows.toggle("epg.nameguide", S.s("set_a_name_guide"), S.s("set_a_name_guide_expl"), s.nameGuideAuto) { on in
+            set { $0.nameGuideAuto = on }; live.reloadProgrammes()
         })
         let confirming = m.confirm.contains("epg.clear")
         r.append(Rows.action("epg.clear", S.s("set_a_clear_guide"), confirming ? S.s("set_a_clear_guide_confirm") : S.s("set_a_clear_guide_expl")) {
@@ -382,6 +391,8 @@ struct SettingsBuilder {
     private func playbackGroup() -> [SRow] {
         var r: [SRow] = [
             Rows.toggle("pb.autoplay", S.s("set_b_autoplay_title"), S.s("set_b_autoplay_expl"), s.autoplayOnScroll) { on in set { $0.autoplayOnScroll = on } },
+            // 1.1.0 port (guide): #97
+            Rows.toggle("pb.okfull", S.s("set_b_ok_full"), S.s("set_b_ok_full_expl"), s.okFullScreen) { on in set { $0.okFullScreen = on } },
             Rows.choice("pb.decoder", S.s("set_b_audio_decoder"), S.s("set_b_audio_decoder_expl"), [AudioDecoder.SOFTWARE, .HARDWARE], s.audioDecoder,
                         label: { S.s($0 == .HARDWARE ? "set_b_hardware" : "set_b_software") }, default: AppSettings().audioDecoder) { d in set { $0.audioDecoder = d } },
             Rows.choice("pb.sync", S.s("set_b_audio_sync"), S.s("set_b_audio_sync_expl"), Array(stride(from: -1000, through: 1000, by: 50)), s.audioDelayMs,
@@ -468,6 +479,16 @@ struct SettingsBuilder {
                              label: { sizeLabel($0.rawValue) }, default: AppSettings().titleSize) { v in set { $0.titleSize = v } })
         r.append(Rows.choice("al.epgtext", S.s("set_a_epg_text_size"), S.s("set_a_epg_text_size_expl"), EpgTextSize.allCases, s.epgTextSize,
                              label: { sizeLabel($0.rawValue) }, default: AppSettings().epgTextSize) { v in set { $0.epgTextSize = v } })
+        // 1.1.0 port (guide): docked categories (#101, glass themes), playlist name (#105, #106), logo size (#80), description scroll
+        if glass {
+            r.append(Rows.toggle("al.docked", S.s("set_a_rail_docked"), S.s("set_a_rail_docked_expl"), s.railDocked) { on in set { $0.railDocked = on } })
+        }
+        r.append(Rows.toggle("al.plguide", S.s("set_a_playlist_guide"), S.s("set_a_playlist_guide_expl"), s.playlistInGuide) { on in set { $0.playlistInGuide = on } })
+        r.append(Rows.toggle("al.plplayer", S.s("set_a_playlist_player"), S.s("set_a_playlist_player_expl"), s.playlistInPlayer) { on in set { $0.playlistInPlayer = on } })
+        r.append(Rows.choice("al.logo", S.s("set_a_logo_size"), S.s("set_a_logo_size_expl"), LogoSize.allCases, s.logoSize,
+                             label: { sizeLabel($0.rawValue) }, default: AppSettings().logoSize) { v in set { $0.logoSize = v } })
+        r.append(Rows.choice("al.descscroll", S.s("set_a_desc_scroll"), S.s("set_a_desc_scroll_expl"), [5, 3, 2], s.descScrollSec,
+                             label: { S.s("set_a_desc_scroll_sec", $0) }, default: AppSettings().descScrollSec) { v in set { $0.descScrollSec = v } })
         return r
     }
 
