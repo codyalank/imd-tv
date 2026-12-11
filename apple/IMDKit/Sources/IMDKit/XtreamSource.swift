@@ -71,6 +71,7 @@ public actor XtreamSource: PlaylistSource {
         if let canned {
             let key = ([action ?? ""] + params.map { "\($0.0)=\($0.1)" }).joined(separator: "&")
             guard let d = canned[key] ?? canned[action ?? ""] else { throw SourceError(.http(404), "Xtream request failed: HTTP 404") }
+            if looksLikeWebPage(d) { throw SourceError.webPage }
             return d
         }
         var c = URLComponents(string: "\(base)/player_api.php")
@@ -82,6 +83,8 @@ public actor XtreamSource: PlaylistSource {
         let (data, code) = try await http.data(url)
         if code == 401 || code == 403 { throw SourceError(.authRejected(code), "Login rejected by server (HTTP \(code))") }
         guard (200..<300).contains(code) else { throw SourceError(.http(code), "Xtream request failed: HTTP \(code)") }
+        // A web page (wrong address, or a network/provider block page) instead of JSON: say so, not "isn't JSON" (#113).
+        if looksLikeWebPage(data) { throw SourceError.webPage }
         return data
     }
 
