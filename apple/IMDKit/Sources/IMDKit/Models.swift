@@ -175,7 +175,7 @@ public struct LibraryPage<T: Sendable>: Sendable {
 
 /// An error whose message is meant for the screen.
 public struct SourceError: LocalizedError, Equatable, Sendable {
-    public enum Code: Sendable, Equatable { case authRejected(Int), account(String), invalidLogin, http(Int), notFound, badResponse }
+    public enum Code: Sendable, Equatable { case authRejected(Int), account(String), invalidLogin, http(Int), notFound, badResponse, webPage }
     public var code: Code
     public var message: String
     public init(_ code: Code, _ message: String) { self.code = code; self.message = message }

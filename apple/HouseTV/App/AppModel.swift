@@ -33,6 +33,7 @@ final class AppModel: ObservableObject {
         use24Hour = settings.clock24h
         catchUpOn = settings.catchUpOn
         currentId = defaults.string(forKey: "currentProvider") ?? providers.first?.id
+        OpenLogos.app = self // 1.1.0 port (setup): what the open-source logos ask the app
         provisionFromLaunchArguments()
         // Dev: `-removeplaylist <name>` deletes that playlist (and its catalogue, guide and login).
         if let n = defaults.string(forKey: "removeplaylist"), let p = providers.first(where: { $0.name == n }) {
@@ -190,7 +191,7 @@ final class AppModel: ObservableObject {
         edits.remove(p.id)
         do { try store?.removeProvider(p.id) } catch { NSLog("HouseTV: remove provider: %@", "\(error)") }
         guide.remove(p.id)
-        if currentId == p.id { currentId = providers.first?.id }
+        if currentId == p.id { currentId = nextInUse(providers)?.id } // a playlist before a media server (292c146)
         save()
         revision += 1
     }
@@ -198,6 +199,8 @@ final class AppModel: ObservableObject {
     func select(_ p: Provider) { currentId = p.id; save(); revision += 1 }
 
     func sync(_ p: Provider) async {
+        // 1.1.0 port (setup): a sync with the loading screen (mirrorStages) reports its stages.
+        if let stages = mirrorStages?(p) { do { try await syncStaged(p, stages: stages) } catch { lastError = "\(p.name): \(error.localizedDescription)" }; return }
         guard let store, let secret = secret(p) else { lastError = "No login saved for \(p.name)"; return }
         syncing.insert(p.id)
         defer { syncing.remove(p.id); revision += 1 }
@@ -213,6 +216,41 @@ final class AppModel: ObservableObject {
             NSLog("HouseTV: sync %@ failed: %@", p.name, "\(error)")
             lastError = "\(p.name): \(error.localizedDescription)"
         }
+    }
+
+    // 1.1.0 port (setup): the add-playlist flow (Settings/SetupFlow.swift).
+    /// Adding / editing a playlist and the first run's loading screen.
+    lazy var setup = SetupFlow(app: self)
+    /// Set while the first run copies a master: each playlist the mirror loads reports to the loading screen.
+    var mirrorStages: ((Provider) -> SyncStageReporter?)?
+    /// `-provision` added a playlist at launch: the first run's welcome is skipped.
+    private(set) var provisioned = false
+
+    /// A sync for the loading screen (CatalogueSync with onStage): throws what the live sync throws, Movies and Series
+    /// after it, and the TV guide after those in the background, so the summary doesn't wait for it (292c146).
+    func syncStaged(_ p: Provider, stages: SyncStageReporter) async throws {
+        guard let store else { throw SourceError(.notFound, "No catalogue") }
+        guard let secret = secret(p) else { throw SourceError(.invalidLogin, "No login saved for \(p.name)") }
+        syncing.insert(p.id)
+        defer { syncing.remove(p.id); revision += 1 }
+        let source = try makeSource(p, secret)
+        let info = try await store.syncLive(provider: p.id, from: source, stages: stages)
+        NSLog("HouseTV: synced %@: %d channels, %d skipped", p.name, info.channels, info.skipped)
+        try Task.checkCancellation()
+        lastError = nil
+        revision += 1
+        await syncVod(p, source: source, stages: stages)
+        try Task.checkCancellation()
+        Task { await self.refreshGuide(p, source: source, force: true); self.revision += 1 }
+    }
+
+    /// Saved (login in the Keychain) and in use, without a sync: the loading screen runs it.
+    func addWithoutSync(_ p: Provider, _ secret: ProviderSecret) -> Bool {
+        guard let data = try? JSONEncoder().encode(secret), Keychain.set(data, for: p.id) else { lastError = "Couldn't save the login"; return false }
+        providers.append(p)
+        currentId = p.id
+        save()
+        return true
     }
 
     /// On start: anything never synced, purged by the system, or older than 12 h.
@@ -265,6 +303,7 @@ final class AppModel: ObservableObject {
               let o = try? JSONSerialization.jsonObject(with: data) as? [String: String], let name = o["name"] else { return }
         defaults.removeObject(forKey: "provision")
         if providers.contains(where: { $0.name == name }) { return }
+        provisioned = true
         let type = Provider.SourceType(rawValue: o["type"] ?? "") ?? .xtream
         var server = o["server"] ?? ""
         // Stremio add-on list (an AIOStreams manifest): the same "addons:<hash>" address the sign-in flow gives it.

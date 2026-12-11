@@ -54,21 +54,29 @@ public extension CatalogueStore {
 
     /// Replaces a provider's movies with what `source` lists now; returns how many.
     @discardableResult
-    func syncMovies(provider: String, from source: PlaylistSource) async throws -> Int {
+    func syncMovies(provider: String, from source: PlaylistSource, stages: SyncStageReporter? = nil) async throws -> Int {
+        stages?.willFetch(.movie)
         let cats = try await source.vodCategories()
+        stages?.fetchedCategories(.movie)
         let movies = try await source.movies()
         let titles = movies.map { VodTitle(kind: .movie, remoteId: $0.remoteId, categoryRemoteId: $0.categoryRemoteId ?? Self.uncategorised,
                                            name: $0.name, poster: $0.poster, year: $0.year, rating: $0.rating, streamUrl: $0.streamUrl, added: $0.added) }
-        return try replaceVod(provider: provider, kind: .movie, categories: cats, titles: titles)
+        let n = try replaceVod(provider: provider, kind: .movie, categories: cats, titles: titles)
+        stages?.loaded(.movie, n)
+        return n
     }
 
     @discardableResult
-    func syncSeries(provider: String, from source: PlaylistSource) async throws -> Int {
+    func syncSeries(provider: String, from source: PlaylistSource, stages: SyncStageReporter? = nil) async throws -> Int {
+        stages?.willFetch(.series)
         let cats = try await source.seriesCategories()
+        stages?.fetchedCategories(.series)
         let series = try await source.series()
         let titles = series.map { VodTitle(kind: .series, remoteId: $0.remoteId, categoryRemoteId: $0.categoryRemoteId ?? Self.uncategorised,
                                            name: $0.name, poster: $0.poster, year: $0.year, rating: $0.rating, streamUrl: nil, added: $0.added) }
-        return try replaceVod(provider: provider, kind: .series, categories: cats, titles: titles)
+        let n = try replaceVod(provider: provider, kind: .series, categories: cats, titles: titles)
+        stages?.loaded(.series, n)
+        return n
     }
 
     /// Titles whose category the provider doesn't list go to Uncategorised (added last, only when needed). Duplicate ids keep the first.

@@ -15,6 +15,7 @@ extension SettingsBuilder {
     func channelTitle(_ s: SettingsPage.Sub) -> String {
         switch s {
         case .channelLogos: return S.s("set_a_page_channel_logos")
+        case .openLogos: return S.s("set_a_logo_open_source") // 1.1.0 port (setup)
         case .channelCleanup: return S.s("set_a_page_channel_cleanup")
         case .manageChannels, .manageCategory: return S.s("set_a_page_manage_channels")
         case .mergeOptions: return S.s("set_a_page_merge_options")
@@ -34,6 +35,7 @@ extension SettingsBuilder {
         guard app.current != nil else { return [.note("ch.none", S.s("set_a_no_categories"))] }
         switch s {
         case .channelLogos: return channelLogosPage()
+        case .openLogos: return openLogosPage() // 1.1.0 port (setup)
         case .channelCleanup: return cleanupPage(category: false)
         case .categoryCleanup: return cleanupPage(category: true)
         case .manageChannels: return manageChannelsPage()
@@ -96,6 +98,7 @@ extension SettingsBuilder {
                 if k == .OPEN_SOURCE, let p = app.current { Task { await app.rematchGuide(p); live.reload() } } else { live.reload() }
             })
         }
+        r.append(openLogosRow()) // 1.1.0 port (setup): on or off, and which countries
         if order.contains(.PACK) {
             r.append(.heading("lg.pack", S.s("set_a_my_logo_pack")))
             r.append(.note("lg.packnote", S.s("set_tv_logo_pack_note")))

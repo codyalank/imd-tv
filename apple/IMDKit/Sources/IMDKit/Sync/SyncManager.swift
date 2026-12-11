@@ -317,13 +317,14 @@ public final class SyncManager: @unchecked Sendable {
     }
 
     /// Sends the code typed in; on success `m` becomes this box's master and a first pull runs.
-    public func pair(_ m: FoundSyncBox, code: String) async -> Bool {
+    /// `pullNow` false: the caller pulls (the first run's loading screen, d1b323e).
+    public func pair(_ m: FoundSyncBox, code: String, pullNow: Bool = true) async -> Bool {
         guard let r = try? await request(m.host, m.port, .pair, [("X-Name", boxName), ("X-Code", code)]), r.status == 200 else { return false }
         let parts = String(decoding: r.body, as: UTF8.self).split(separator: " ", omittingEmptySubsequences: false).map(String.init)
         guard parts.count == 2 else { return false }
         edit { var s = $0; s.master = MasterBox(name: m.name, host: m.host, port: m.port, followerId: parts[0], key: parts[1]); return s }
         setProblem(nil)
-        Task { await self.pull() }
+        if pullNow { Task { await self.pull() } }
         return true
     }
 

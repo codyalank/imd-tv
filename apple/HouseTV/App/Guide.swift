@@ -19,7 +19,9 @@ final class AppGuide: ObservableObject, GuideData {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         do { store = try GuideStore(path: caches.appendingPathComponent("guide.db").path) }
         catch { NSLog("HouseTV: guide store failed: %@", "\(error)"); store = nil }
-        logos = store.map { LogoRepository(store: $0, dir: caches.appendingPathComponent("logos")) }
+        // 1.1.0 port (setup): only the chosen countries' lists (Settings › Channel logos › Open-source logos).
+        logos = store.map { LogoRepository(store: $0, dir: caches.appendingPathComponent("logos"), tvCountry: { tvCountry() },
+                                           chosen: { await OpenLogos.chosen() }, playlistCountries: { await OpenLogos.playlistCountries($0) }) }
     }
 
     func programmes(provider: String, channels: [Channel], from: Int64, to: Int64) async -> [String: [GuideProgramme]] {

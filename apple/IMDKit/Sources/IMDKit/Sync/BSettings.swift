@@ -24,6 +24,8 @@ public struct BSettings: BackupWireCodable, Equatable, Sendable {
     public var epgPastDays = d.epgPastDays
     public var matchTvLanguage = d.matchTvLanguage
     public var logoOrder = d.logoOrder.map(\.rawValue)
+    // 1.1.0 port (setup): Settings › Open-source logos; nil = Automatic.
+    public var logoCountries: [String]? = nil
     public var guideOrder = d.guideOrder.map(\.rawValue)
     public var borrowSiblingGuide = d.borrowSiblingGuide
     public var hideHeaderChannels = d.hideHeaderChannels
@@ -134,6 +136,8 @@ public struct BSettings: BackupWireCodable, Equatable, Sendable {
         .init("previewFade", \.previewFade), .init("themeDark", \.themeDark), .init("guideKinds", \.guideKinds),
         .init("removeNameSymbols", \.removeNameSymbols), .init("mergeChannels", \.mergeChannels), .init("mergeAcross", \.mergeAcross),
         .init("mergeBy", \.mergeBy),
+        // 1.1.0 port (setup)
+        .init("logoCountries", \.logoCountries),
     ]
     public init(from decoder: Decoder) throws { try self.init(wireFrom: decoder) }
     public func encode(to encoder: Encoder) throws { try wireEncode(to: encoder) }
@@ -170,6 +174,7 @@ public struct BSettings: BackupWireCodable, Equatable, Sendable {
         b.sportsTeams = s.sportsTeams.sorted(); b.sportsPreviewFade = s.sportsPreviewFade; b.sportsTeamResults = s.sportsTeamResults
         b.sportsFocusPreview = s.sportsFocusPreview
         b.spoilerFree = s.spoilerFree; b.sportsReminders = s.sportsReminders // 1.1.0 port (sports)
+        b.logoCountries = s.logoCountries?.sorted() // 1.1.0 port (setup)
         if let c = carry { b.recordTo = c.recordTo; b.smbServer = c.smbServer; b.smbShare = c.smbShare; b.smbFolder = c.smbFolder; b.smbUser = c.smbUser }
         return b
     }
@@ -225,6 +230,7 @@ public struct BSettings: BackupWireCodable, Equatable, Sendable {
         s.sportsTeams = Set(sportsTeams); s.sportsPreviewFade = sportsPreviewFade; s.sportsTeamResults = sportsTeamResults
         s.sportsFocusPreview = sportsFocusPreview
         s.spoilerFree = spoilerFree; s.sportsReminders = sportsReminders // 1.1.0 port (sports)
+        s.logoCountries = logoCountries.map(Set.init) // 1.1.0 port (setup)
         return s.clamped()
     }
 }

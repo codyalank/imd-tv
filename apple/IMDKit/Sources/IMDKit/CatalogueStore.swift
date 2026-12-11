@@ -27,13 +27,17 @@ public final class CatalogueStore: @unchecked Sendable {
 
     public struct SyncInfo: Equatable, Sendable { public var at: Date; public var channels: Int; public var skipped: Int }
 
-    /// Replaces a provider's live catalogue with what `source` lists now.
+    /// Replaces a provider's live catalogue with what `source` lists now. `stages`: the loading screen's (1.1.0 port).
     @discardableResult
-    public func syncLive(provider: String, from source: PlaylistSource) async throws -> SyncInfo {
+    public func syncLive(provider: String, from source: PlaylistSource, stages: SyncStageReporter? = nil) async throws -> SyncInfo {
+        stages?.willFetch(.live)
         let cats = try await source.liveCategories()
+        stages?.fetchedCategories(.live)
         let chans = try await source.liveChannels()
         let skipped = try await source.skipped()
+        stages?.progress(.live, done: chans.count, total: chans.count)
         try replaceLive(provider: provider, categories: cats, channels: chans)
+        stages?.loaded(.live, chans.count)
         let info = SyncInfo(at: Date(), channels: chans.count, skipped: skipped)
         try db.run("INSERT OR REPLACE INTO sync VALUES(?,?,?,?)",
                    [.text(provider), .int(Int64(info.at.timeIntervalSince1970)), .of(info.channels), .of(info.skipped)])

@@ -26,10 +26,19 @@ public actor M3USource: PlaylistSource {
         if let cached { return cached }
         let parsed: M3UParseResult
         if let text {
+            if looksLikeWebPage(text) { throw SourceError.webPage }
             parsed = M3UParser.parse(text)
         } else {
             var p = M3UParser()
-            let code = try await http.lines(url) { p.line($0) }
+            // A web page parses as an empty playlist (saved empty before 1.1.0): refuse it instead, from its first line.
+            var first = true
+            let code = try await http.lines(url) { l in
+                if first, !l.trimmingCharacters(in: .whitespaces).isEmpty {
+                    first = false
+                    if looksLikeWebPage(l) { NSLog("IMDKit: web page instead of a playlist from %@", url.host ?? "?"); throw SourceError.webPage }
+                }
+                p.line(l)
+            }
             guard (200..<300).contains(code) else { throw SourceError(.http(code), "Playlist request failed: HTTP \(code)") }
             parsed = p.finish()
         }
