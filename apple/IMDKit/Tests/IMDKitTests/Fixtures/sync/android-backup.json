@@ -215,6 +215,7 @@
         "sportsPreviewFade": true,
         "sportsTeamResults": false,
         "sportsFocusPreview": true,
+        "matchFrameRate": false,
         "guideRows": 7,
         "multiLineGuide": true,
         "zapLeftRight": true,

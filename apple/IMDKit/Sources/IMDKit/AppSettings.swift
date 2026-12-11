@@ -206,6 +206,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var audioDelayMs = 0
     public var channelAudioDelays = ""
     public var bufferSeconds = 0
+    // 1.1.0 port (player)
+    /// Live pause (#79): minutes of the channel watched kept (tmp storage, via mpv's cache); 0 = off. Per box, as on Android (not in its backups).
+    public var timeshiftMinutes = 0
+    /// Playback › Match frame rate (#100): full screen asks the TV for the video's rate (tvOS Match Content must allow it).
+    public var matchFrameRate = false
     public var lastLiveEntryKey: String? = nil
 
     public init() {}
@@ -245,6 +250,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         sportsPreviewFade = v("sportsPreviewFade", sportsPreviewFade); sportsTeamResults = v("sportsTeamResults", sportsTeamResults)
         sportsFocusPreview = v("sportsFocusPreview", sportsFocusPreview); audioDelayMs = v("audioDelayMs", audioDelayMs)
         channelAudioDelays = v("channelAudioDelays", channelAudioDelays); bufferSeconds = v("bufferSeconds", bufferSeconds)
+        // 1.1.0 port (player)
+        timeshiftMinutes = v("timeshiftMinutes", timeshiftMinutes); matchFrameRate = v("matchFrameRate", matchFrameRate)
         lastLiveEntryKey = v("lastLiveEntryKey", lastLiveEntryKey)
     }
 
