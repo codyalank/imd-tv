@@ -265,6 +265,13 @@
         "removeNameSymbols": true,
         "mergeChannels": true,
         "mergeAcross": false,
-        "mergeBy": "LATENCY"
+        "mergeBy": "LATENCY",
+        "descScrollSec": 3,
+        "logoSize": "MEDIUM",
+        "playlistInPlayer": false,
+        "playlistInGuide": false,
+        "railDocked": false,
+        "okFullScreen": false,
+        "nameGuideAuto": false
     }
 }

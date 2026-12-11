@@ -92,6 +92,14 @@ public struct BSettings: BackupWireCodable, Equatable, Sendable {
     public var mergeChannels = d.mergeChannels
     public var mergeAcross = d.mergeAcross
     public var mergeBy = d.mergeBy.rawValue
+    // 1.1.0 port (guide)
+    public var descScrollSec = d.descScrollSec
+    public var logoSize: String? = nil
+    public var playlistInPlayer = d.playlistInPlayer
+    public var playlistInGuide = d.playlistInGuide
+    public var railDocked = d.railDocked
+    public var okFullScreen = d.okFullScreen
+    public var nameGuideAuto = d.nameGuideAuto
 
     public init() {}
     init(wireDefaults: Void) {}
@@ -126,6 +134,10 @@ public struct BSettings: BackupWireCodable, Equatable, Sendable {
         .init("previewFade", \.previewFade), .init("themeDark", \.themeDark), .init("guideKinds", \.guideKinds),
         .init("removeNameSymbols", \.removeNameSymbols), .init("mergeChannels", \.mergeChannels), .init("mergeAcross", \.mergeAcross),
         .init("mergeBy", \.mergeBy),
+        // 1.1.0 port (guide)
+        .init("descScrollSec", \.descScrollSec), .init("logoSize", \.logoSize), .init("playlistInPlayer", \.playlistInPlayer),
+        .init("playlistInGuide", \.playlistInGuide), .init("railDocked", \.railDocked), .init("okFullScreen", \.okFullScreen),
+        .init("nameGuideAuto", \.nameGuideAuto),
     ]
     public init(from decoder: Decoder) throws { try self.init(wireFrom: decoder) }
     public func encode(to encoder: Encoder) throws { try wireEncode(to: encoder) }
@@ -161,6 +173,9 @@ public struct BSettings: BackupWireCodable, Equatable, Sendable {
         b.sportsTab = s.sportsTab; b.sports = s.sports.sorted(); b.sportsSport = s.sportsSport; b.sportsLeagues = s.sportsLeagues.sorted()
         b.sportsTeams = s.sportsTeams.sorted(); b.sportsPreviewFade = s.sportsPreviewFade; b.sportsTeamResults = s.sportsTeamResults
         b.sportsFocusPreview = s.sportsFocusPreview
+        // 1.1.0 port (guide)
+        b.descScrollSec = s.descScrollSec; b.logoSize = s.logoSize.rawValue; b.playlistInPlayer = s.playlistInPlayer
+        b.playlistInGuide = s.playlistInGuide; b.railDocked = s.railDocked; b.okFullScreen = s.okFullScreen; b.nameGuideAuto = s.nameGuideAuto
         if let c = carry { b.recordTo = c.recordTo; b.smbServer = c.smbServer; b.smbShare = c.smbShare; b.smbFolder = c.smbFolder; b.smbUser = c.smbUser }
         return b
     }
@@ -215,6 +230,10 @@ public struct BSettings: BackupWireCodable, Equatable, Sendable {
         s.sportsTab = sportsTab; s.sports = Set(sports); s.sportsSport = sportsSport; s.sportsLeagues = Set(sportsLeagues)
         s.sportsTeams = Set(sportsTeams); s.sportsPreviewFade = sportsPreviewFade; s.sportsTeamResults = sportsTeamResults
         s.sportsFocusPreview = sportsFocusPreview
+        // 1.1.0 port (guide); nameGuideChannels isn't in a backup (Android's BSettings hasn't it): kept from this box.
+        s.descScrollSec = descScrollSec; s.logoSize = logoSize.flatMap(LogoSize.init(rawValue:)) ?? .MEDIUM
+        s.playlistInPlayer = playlistInPlayer; s.playlistInGuide = playlistInGuide; s.railDocked = railDocked
+        s.okFullScreen = okFullScreen; s.nameGuideAuto = nameGuideAuto; s.nameGuideChannels = local.nameGuideChannels
         return s.clamped()
     }
 }
