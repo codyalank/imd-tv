@@ -17,8 +17,9 @@ final class SetupForm: ObservableObject {
 }
 
 /// Add a playlist, or edit one (ui/ProviderFormScreen.kt): Xtream, M3U or Stalker portal; labels beside the fields,
-/// the phone form's QR code and progress on the right. Plex, Jellyfin, Emby and Stremio are added under
-/// Settings › Media servers, as on Android.
+/// the phone form's QR code on the right. Plex, Jellyfin, Emby and Stremio are added under Settings › Media servers, as
+/// on Android. 1.1.0: in the app's own look, with the welcome page first on the first run and the loading, languages and
+/// countries, favourites and summary pages after Save (Settings/SetupPages.swift, Settings/SetupFlow.swift).
 struct SetupScreen: View {
     @EnvironmentObject var app: AppModel
     @EnvironmentObject var state: AppState
@@ -28,20 +29,22 @@ struct SetupScreen: View {
     @StateObject private var f = SetupForm()
     @StateObject private var phone = PhoneFormHost()
     @State private var focus = 0
-    @State private var busy = false
-    @State private var error: String?
-    @State private var result: String?
     @State private var shown = false
     @State private var loaded = false
+    @State private var page = Page.form
+
+    /// First run's pages (ProviderFormScreen.kt SetupPage); Restore backup has no page here: tvOS has no backup files.
+    enum Page { case welcome, form, follower }
 
     /// The types this form adds.
     static let formTypes: [Provider.SourceType] = [.xtream, .m3u, .stalker]
 
-    enum Row: Equatable { case types, url, user, pass, deviceId, deviceId2, model, epg, agent, name, save, backup, next }
+    enum Row: Equatable { case types, url, user, pass, deviceId, deviceId2, model, epg, agent, name, save }
 
     private var editId: String? { if case .setup(let id) = state.top { return id }; return nil }
     private var editing: Provider? { editId.flatMap { id in app.providers.first { $0.id == id } } }
-    private var firstRun: Bool { app.providers.isEmpty && editId == nil }
+    /// The screen the app opened on (a playlist being added there counts: providers isn't empty any more).
+    private var firstRun: Bool { editId == nil && state.stack.count == 1 }
 
     private var rows: [Row] {
         var r: [Row] = editing == nil ? [.types, .url] : [.url]
@@ -50,101 +53,110 @@ struct SetupScreen: View {
         case .stalker: r += [.user, .pass, .deviceId, .deviceId2, .model]
         default: if editing == nil { r += [.epg] }
         }
-        r += [.agent, .name]
-        if result == nil { r.append(.save); if firstRun { r.append(.backup) } }
-        r.append(.next)
+        r += [.agent, .name, .save]
         return r
     }
 
     private var urlLabel: String { S.s(f.type == .xtream ? "set_b_server_url" : f.type == .stalker ? "set_b_portal_url" : "set_b_playlist_url") }
     private var userLabel: String { f.type == .stalker ? S.s("set_b_mac_form") : S.s("set_b_username") }
     private var passLabel: String { f.type == .stalker ? S.s("set_b_serial_optional") : S.s("set_b_password") }
-    private var failed: Bool { result == nil && !busy && error != nil }
 
     var body: some View {
+        SetupPagesView(flow: app.setup, guide: app.guide, form: { form }, welcome: firstRun && page == .welcome, follower: firstRun && page == .follower,
+                       phone: { phoneQr }, onRemote: { page = .form; focus = 0 }, onFollow: { app.setup.error = nil; page = .follower },
+                       onFollowBack: { page = .welcome; app.setup.error = nil }, onPaired: { app.setup.follow() },
+                       onLeave: leaveImport, onCountries: { app.setup.chooseCountries($0, matchTv: $1) }, onFavourites: { app.setup.pickFavourites($0) },
+                       onFinish: finish, onDoneBack: firstRun ? { finish() } : nil)
+            .onAppear(perform: load)
+            .onDisappear { phone.stop() }
+    }
+
+    /// The form takes keys only while it is the page shown.
+    private var formActive: Bool {
+        let fl = app.setup
+        return !(fl.busy || fl.countries != nil || fl.popular != nil || fl.result != nil) && !(firstRun && page != .form)
+    }
+
+    private var phoneQr: some View {
+        VStack(spacing: 12.dp) {
+            if let img = phone.qr {
+                Image(uiImage: img).interpolation(.none).resizable().frame(width: 150.dp, height: 150.dp)
+                    .padding(10.dp).background(RoundedRectangle(cornerRadius: 8.dp).fill(Color.white))
+            }
+            Text(phone.qr != nil ? S.s("set_b_phone_scan", phone.address ?? "") : phone.failed ? S.s("set_b_log_no_net") : S.s("set_b_log_preparing"))
+                .font(.inter(12)).foregroundStyle(.white).multilineTextAlignment(.center)
+        }
+    }
+
+    private var form: some View {
         let r = rows
         let cur = r[min(focus, r.count - 1)]
-        ZStack(alignment: .topLeading) {
-            theme.colors.vodBg.color.ignoresSafeArea()
-            VStack(alignment: .leading, spacing: 8.dp) {
-                Text(editing.map { S.s("set_b_edit_playlist", $0.name) } ?? S.s("set_b_add_playlist")).font(.inter(24)).foregroundStyle(.white)
-                HStack(alignment: .top, spacing: 32.dp) {
-                    VStack(alignment: .leading, spacing: 8.dp) {
-                        if editing == nil {
-                            HStack(spacing: 12.dp) {
-                                ForEach(Self.formTypes, id: \.self) { t in
-                                    button((t == f.type ? "● " : "○ ") + t.rawValue.uppercased(), focused: cur == .types && t == f.type, wide: false)
-                                }
-                            }
+        return VStack(alignment: .leading, spacing: 8.dp) {
+            Text(editing.map { S.s("set_b_edit_playlist", $0.name) } ?? S.s("set_b_add_playlist")).font(.inter(24)).foregroundStyle(.white)
+                .padding(.trailing, SETUP_LOGO_ROOM)
+            HStack(alignment: .top, spacing: 32.dp) {
+                VStack(alignment: .leading, spacing: 8.dp) {
+                    if editing == nil {
+                        HStack(spacing: 12.dp) {
+                            ForEach(Self.formTypes, id: \.self) { t in typeChip(t, focused: cur == .types && t == f.type) }
                         }
-                        field(urlLabel, f.url, cur == .url)
-                        if f.type == .xtream || f.type == .stalker {
-                            field(userLabel, f.user, cur == .user)
-                            field(passLabel, shown || f.type == .stalker ? f.pass : String(repeating: "•", count: f.pass.count), cur == .pass,
-                                  side: f.type == .xtream ? S.s(shown ? "set_b_hide" : "set_b_show") : nil)
-                        }
-                        if f.type == .stalker {
-                            field(S.s("set_b_device_id"), f.deviceId, cur == .deviceId)
-                            field(S.s("set_b_device_id2"), f.deviceId2, cur == .deviceId2)
-                            field(S.s("set_b_stb_model"), f.model, cur == .model)
-                        }
-                        if f.type == .m3u, editing == nil { field(S.s("set_b_epg_urls"), f.epg, cur == .epg) }
-                        field(S.s("set_b_user_agent"), f.agent, cur == .agent)
-                        field(S.s("set_b_name_optional"), f.name.isEmpty ? S.s("set_b_automatic") : f.name, cur == .name)
-                        if result == nil {
-                            button(S.s("set_b_save"), focused: cur == .save, wide: true)
-                            if let error, !busy { Text(error).font(.inter(13)).foregroundStyle(Color(argb: 0xFFFF8A80)).lineLimit(3) }
-                            // First run (#37): set up from another box instead.
-                            if firstRun { button(S.s("set_b_sync"), focused: cur == .backup, wide: true, size: 16) }
-                        }
-                        button(failed ? S.s("set_b_try_again") : editing == nil ? S.s("set_b_watch") : S.s("set_b_finish"),
-                               focused: cur == .next, wide: true, enabled: result != nil || failed).padding(.top, 4.dp)
                     }
-                    .frame(width: 560.dp)
-                    .opacity(busy ? 0.45 : 1)
-                    VStack(spacing: 12.dp) {
-                        if result == nil {
-                            if let img = phone.qr {
-                                Image(uiImage: img).interpolation(.none).resizable().frame(width: 150.dp, height: 150.dp)
-                                    .padding(10.dp).background(RoundedRectangle(cornerRadius: 8.dp).fill(Color.white))
-                            }
-                            Text(phone.qr != nil ? S.s("set_b_phone_scan", phone.address ?? "") : phone.failed ? S.s("set_b_log_no_net") : S.s("set_b_log_preparing"))
-                                .font(.inter(12)).foregroundStyle(.white).multilineTextAlignment(.center)
-                        }
-                        if busy {
-                            Spinner(size: 32.dp)
-                            Text(S.s("set_b_loading_playlist")).font(.inter(14)).foregroundStyle(.white)
-                        }
-                        if let result { Text(result).font(.inter(14)).foregroundStyle(.white) }
+                    field(urlLabel, f.url, cur == .url)
+                    if f.type == .xtream || f.type == .stalker {
+                        field(userLabel, f.user, cur == .user)
+                        field(passLabel, shown || f.type == .stalker ? f.pass : String(repeating: "•", count: f.pass.count), cur == .pass,
+                              side: f.type == .xtream ? S.s(shown ? "set_b_hide" : "set_b_show") : nil)
                     }
-                    .frame(width: 240.dp).padding(.top, editing == nil ? 56.dp : 0)
+                    if f.type == .stalker {
+                        field(S.s("set_b_device_id"), f.deviceId, cur == .deviceId)
+                        field(S.s("set_b_device_id2"), f.deviceId2, cur == .deviceId2)
+                        field(S.s("set_b_stb_model"), f.model, cur == .model)
+                    }
+                    if f.type == .m3u, editing == nil { field(S.s("set_b_epg_urls"), f.epg, cur == .epg) }
+                    field(S.s("set_b_user_agent"), f.agent, cur == .agent)
+                    field(S.s("set_b_name_optional"), f.name.isEmpty ? S.s("set_b_automatic") : f.name, cur == .name)
+                    button(S.s("set_b_save"), focused: cur == .save)
+                    // Below Save, not above it: a line above pushed Save off the bottom of the Stalker form.
+                    if let error = app.setup.error { Text(error).font(.inter(13)).foregroundStyle(Color(argb: 0xFFFF8A80)).lineLimit(3) }
                 }
+                .frame(width: 560.dp)
+                phoneQr.frame(width: 240.dp).padding(.top, 56.dp)
             }
-            .padding(.horizontal, 48.dp).padding(.vertical, 28.dp)
         }
-        .onAppear(perform: load)
-        .onDisappear { phone.stop() }
-        .onKeys { e in key(e, rows) } // rows read now: the handler outlives this render
+        .padding(.horizontal, 48.dp).padding(.vertical, 28.dp)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onKeys(active: formActive) { e in key(e, rows) } // rows read now: the handler outlives this render
+    }
+
+    /// The type picker as Android's: the one picked bold, the focused one white.
+    private func typeChip(_ t: Provider.SourceType, focused: Bool) -> some View {
+        let on = t == f.type
+        return Text(t == .m3u ? "M3U" : t.rawValue.prefix(1).uppercased() + t.rawValue.dropFirst())
+            .font(.inter(15, on ? .bold : .regular)).foregroundStyle(focused ? Color.black : on ? .white : theme.colors.muted.color)
+            .padding(.horizontal, 20.dp).padding(.vertical, 8.dp)
+            .background(RoundedRectangle(cornerRadius: 16.dp).fill(focused ? Color.white : on ? Color(argb: 0x33FFFFFF) : Color(argb: 0x14FFFFFF)))
+            .appleFocus(focused, radius: 16, lift: .tile)
     }
 
     private func field(_ label: String, _ value: String, _ focused: Bool, side: String? = nil) -> some View {
         HStack(spacing: 0) {
-            Text(label).font(.inter(14)).foregroundStyle(Color(white: 0.8)).frame(width: 170.dp, alignment: .leading).lineLimit(2)
+            Text(label).font(.inter(14)).foregroundStyle(theme.colors.muted.color).frame(width: 170.dp, alignment: .leading).lineLimit(2)
             Text(value.isEmpty ? " " : value).font(.inter(20)).foregroundStyle(.white).lineLimit(1)
                 .padding(12.dp).frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(RoundedRectangle(cornerRadius: 8.dp).stroke(focused ? Color.white : Color.gray, lineWidth: 2.dp))
+                .background(RoundedRectangle(cornerRadius: 12.dp).fill(Color(argb: 0x14FFFFFF)))
+                .overlay(RoundedRectangle(cornerRadius: 12.dp).stroke(focused ? Color.white : .clear, lineWidth: 2.dp))
             if let side {
                 Text(side).font(.inter(14)).foregroundStyle(.white).frame(width: 90.dp).padding(.vertical, 12.dp)
-                    .overlay(RoundedRectangle(cornerRadius: 8.dp).stroke(Color.gray, lineWidth: 2.dp)).padding(.leading, 10.dp)
+                    .background(RoundedRectangle(cornerRadius: 12.dp).fill(Color(argb: 0x14FFFFFF))).padding(.leading, 10.dp)
             }
         }
     }
 
-    private func button(_ text: String, focused: Bool, wide: Bool, enabled: Bool = true, size: Double? = nil) -> some View {
-        Text(text).font(.inter(size ?? (wide ? 18 : 15))).foregroundStyle(focused ? Color.black : enabled ? .white : .gray)
-            .padding(.vertical, 6.dp).padding(.horizontal, 16.dp)
-            .frame(maxWidth: wide ? .infinity : nil)
-            .background(Capsule().fill(focused ? Color.white : Color(argb: 0x33FFFFFF)))
+    /// A wide button as the other screens' pills (FormButton).
+    private func button(_ text: String, focused: Bool) -> some View {
+        Text(text).font(.inter(16)).foregroundStyle(focused ? Color.black : .white)
+            .padding(.vertical, 11.dp).frame(maxWidth: .infinity)
+            .background(RoundedRectangle(cornerRadius: 16.dp).fill(focused ? Color.white : Color(argb: 0x29FFFFFF)))
             .appleFocus(focused, radius: 16, lift: .tile)
     }
 
@@ -153,6 +165,9 @@ struct SetupScreen: View {
     private func load() {
         guard !loaded else { return }
         loaded = true
+        app.setup.open(job: editId == nil ? .add : .edit) // an edit still loading in the background keeps its screen
+        // Dev provisioning (-provision) is adding a playlist already: straight to the form.
+        page = firstRun && !app.provisioned ? .welcome : .form
         if let p = editing {
             let s = app.secret(p)
             f.type = p.type
@@ -181,7 +196,7 @@ struct SetupScreen: View {
                                                 model: form.model, userAgent: form.agent, name: form.name, epg: form.epg, editing: edit)
             return (edit ? "editplaylist" : "addplaylist", title, edit ? [] : PHONE_FORM_TYPES, t, fields)
         }) { sent in
-            guard !busy else { return }
+            guard !app.setup.busy else { return }
             let old = PhonePlaylistForm(["type": form.type.backupName], currentType: form.type.backupName)
             var o = old
             o.url = form.url; o.username = form.user; o.password = form.pass; o.deviceId = form.deviceId; o.deviceId2 = form.deviceId2
@@ -194,6 +209,7 @@ struct SetupScreen: View {
             case .stalker: form.user = got.username; form.pass = got.password; form.deviceId = got.deviceId; form.deviceId2 = got.deviceId2; form.model = got.model
             default: break
             }
+            page = .form // from the welcome page too
             focus = rows.firstIndex(of: .save) ?? focus // one OK on Save from here
         }
     }
@@ -203,7 +219,7 @@ struct SetupScreen: View {
     private func cycleType(_ d: Int) {
         let i = Self.formTypes.firstIndex(of: f.type) ?? 0
         f.type = Self.formTypes[(i + d + Self.formTypes.count) % Self.formTypes.count]
-        error = nil
+        app.setup.error = nil
     }
 
     private func key(_ e: KeyEvent, _ r: [Row]) -> Bool {
@@ -213,10 +229,10 @@ struct SetupScreen: View {
         case .up: focus = max(0, min(focus, r.count - 1) - 1)
         case .down: focus = min(r.count - 1, focus + 1)
         case .left, .right:
-            if cur == .types, !busy { cycleType(e.key == .left ? -1 : 1) }
+            if cur == .types { cycleType(e.key == .left ? -1 : 1) }
             if cur == .pass, f.type == .xtream { shown.toggle() }
         case .select:
-            guard !e.isDown, !busy else { return true }
+            guard !e.isDown else { return true }
             switch cur {
             case .types: cycleType(1)
             case .url: edit(urlLabel, f.url, keyboard: .URL) { f.url = $0 }
@@ -229,19 +245,34 @@ struct SetupScreen: View {
             case .agent: edit(S.s("set_b_user_agent"), f.agent) { f.agent = $0 }
             case .name: edit(S.s("set_b_name_optional"), f.name) { f.name = $0 }
             case .save: save()
-            case .backup: state.push(.settings(group: SettingsGroup.BACKUP.rawValue))
-            case .next:
-                if result != nil {
-                    if editing == nil { state.stack = [.live]; state.tab = .LIVE } else { state.back() }
-                    live.reload()
-                } else if failed { focus = r.firstIndex(of: .save) ?? 0 }
             }
         case .back:
-            if app.providers.isEmpty && state.stack.count <= 1 { return false } // first run: Back leaves the app
+            if firstRun { page = .welcome; app.setup.error = nil; return true } // the form is left for the welcome page
+            if app.providers.isEmpty && state.stack.count <= 1 { return false } // Back leaves the app
             state.back()
         default: return false
         }
         return true
+    }
+
+    // MARK: flow
+
+    /// The loading screen's Cancel / Back: an add is undone (back to the form, what was typed still there); an edit goes
+    /// on in the background and Settings comes back.
+    private func leaveImport() {
+        let fl = app.setup
+        if fl.job == .edit { state.back(); return }
+        if fl.job == .follow { fl.cancelFollow(); page = .follower }
+        fl.leave()
+        focus = rows.firstIndex(of: .save) ?? 0
+    }
+
+    /// The summary's Watch / Finish.
+    private func finish() {
+        let job = app.setup.job
+        app.setup.reset()
+        if job != .edit { state.stack = [.live]; state.tab = .LIVE } else { state.back() }
+        live.reload()
     }
 
     private func edit(_ title: String, _ v: String, secure: Bool = false, keyboard: UIKeyboardType = .default, _ set: @escaping (String) -> Void) {
@@ -257,16 +288,16 @@ struct SetupScreen: View {
     }
 
     private func save() {
-        error = nil
+        app.setup.error = nil
         let url = f.url.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !url.isEmpty, URL(string: url)?.scheme != nil else { error = S.s("set_b_enter_full_url"); return }
+        guard !url.isEmpty, URL(string: url)?.scheme != nil else { app.setup.error = S.s("set_b_enter_full_url"); return }
         let secret: ProviderSecret
         switch f.type {
         case .xtream:
-            guard !f.user.isEmpty, !f.pass.isEmpty else { error = S.s("set_b_enter_user_pass"); return }
+            guard !f.user.isEmpty, !f.pass.isEmpty else { app.setup.error = S.s("set_b_enter_user_pass"); return }
             secret = ProviderSecret(login: Login(username: f.user, password: f.pass))
         case .stalker:
-            guard isValidMac(f.user) else { error = S.s("set_b_enter_mac"); return }
+            guard isValidMac(f.user) else { app.setup.error = S.s("set_b_enter_mac_pairs"); return }
             let l = StalkerLogin(mac: f.user.uppercased(), serial: f.pass, deviceId: f.deviceId, deviceId2: f.deviceId2, model: f.model)
             secret = ProviderSecret(login: Login(username: l.mac, password: l.packed() ?? ""))
         default:
@@ -277,23 +308,40 @@ struct SetupScreen: View {
         p.server = f.type == .m3u ? "" : url
         p.userAgent = f.agent.isEmpty ? nil : f.agent
         if editing == nil { p.epgUrls = f.epg.split(whereSeparator: { $0 == " " || $0 == "\n" || $0 == "," }).map(String.init) }
-        let isEdit = editing != nil
-        busy = true
-        Task {
-            if isEdit { await app.update(p, secret) } else { await app.add(p, secret) }
-            busy = false
-            let info = try? app.store?.lastSync(provider: p.id)
-            let movies = (try? app.store?.vodCategories(provider: p.id, kind: .movie))?.reduce(0) { $0 + $1.count } ?? 0
-            let series = (try? app.store?.vodCategories(provider: p.id, kind: .series))?.reduce(0) { $0 + $1.count } ?? 0
-            let cats = (try? app.store?.liveCategories(provider: p.id))?.count ?? 0
-            if let info, info.channels + movies + series > 0, app.lastError == nil || !(app.lastError ?? "").hasPrefix(p.name + ":") {
-                result = "\(cats) categories, \(info.channels) channels, \(movies) movies, \(series) series, 0 hidden, \(info.skipped) skipped."
-                phone.stop()
-                focus = rows.firstIndex(of: .next) ?? 0
-            } else {
-                error = app.lastError ?? "Nothing loaded"
-                if !isEdit { app.remove(p) } // no half-added playlist
-            }
+        if let old = editing {
+            if !app.setup.edit(old: old, oldSecret: app.secret(old), new: p, secret: secret) { state.back() } // a new name alone
+        } else {
+            app.setup.add(p, secret)
+        }
+    }
+}
+
+/// Which of the flow's pages shows (ProviderFormScreen.kt's `when`), with the logo top right on all but Welcome.
+private struct SetupPagesView<Form: View, Phone: View>: View {
+    @ObservedObject var flow: SetupFlow
+    @ObservedObject var guide: AppGuide
+    @ViewBuilder let form: () -> Form
+    let welcome: Bool
+    let follower: Bool
+    @ViewBuilder let phone: () -> Phone
+    let onRemote: () -> Void, onFollow: () -> Void, onFollowBack: () -> Void, onPaired: () -> Void, onLeave: () -> Void
+    let onCountries: (Set<String?>?, Bool) -> Void
+    let onFavourites: ([String]) -> Void
+    let onFinish: () -> Void
+    let onDoneBack: (() -> Void)?
+    @EnvironmentObject var app: AppModel
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            ThemeBackground()
+            if flow.busy { LoadingView(flow: flow, guide: guide, onLeave: onLeave) }
+            else if let c = flow.countries { CountriesView(countries: c, onDone: onCountries).id(flow.providerId) }
+            else if let p = flow.popular { FavouritesView(countries: p, onDone: onFavourites).id(flow.providerId) }
+            else if flow.result != nil { PlaylistDoneView(flow: flow, guide: guide, onFinish: onFinish, onBack: onDoneBack) }
+            else if welcome { WelcomeView(phone: phone(), onRemote: onRemote, onFollow: onFollow) }
+            else if follower { FollowerView(sync: app.boxSync, error: flow.error, onPaired: onPaired, onBack: onFollowBack) }
+            else { form() }
+            if !welcome || flow.busy || flow.result != nil || flow.countries != nil || flow.popular != nil { SetupLogo() }
         }
     }
 }

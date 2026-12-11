@@ -415,19 +415,22 @@ final class VodModel: ObservableObject {
 
 extension AppModel {
     /// Movies, then Series (CatalogueSync's order), after the live catalogue; a failure of one doesn't stop the other.
-    func syncVod(_ p: Provider, source: PlaylistSource) async {
+    /// `stages`: the loading screen's (1.1.0 port, setup).
+    func syncVod(_ p: Provider, source: PlaylistSource, stages: SyncStageReporter? = nil) async {
         guard let store else { return }
         let vod = VodModel.shared
         for kind in [Kind.movie, .series] {
             // Playlist › Movies / Series switched off (Android contentOff): nothing loads, and anything loaded goes.
             guard p.loads(kind) else {
+                stages?.off(kind)
                 do { try store.clearVod(provider: p.id, kind: kind) } catch { NSLog("HouseTV: clear %@ %@: %@", p.name, kind.rawValue, "\(error)") }
                 continue
             }
             let tag = "\(p.id)|\(kind.rawValue)"
             vod.updating.insert(tag)
             do {
-                let n = kind == .movie ? try await store.syncMovies(provider: p.id, from: source) : try await store.syncSeries(provider: p.id, from: source)
+                let n = kind == .movie ? try await store.syncMovies(provider: p.id, from: source, stages: stages)
+                                       : try await store.syncSeries(provider: p.id, from: source, stages: stages)
                 NSLog("HouseTV: synced %@ %@: %d", p.name, kind.rawValue, n)
             } catch {
                 NSLog("HouseTV: %@ sync %@ failed: %@", kind.rawValue, p.name, "\(error)")
