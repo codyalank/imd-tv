@@ -42,6 +42,8 @@
     <string name="live_menu_keep_it">Zostaw</string>
     <string name="live_menu_move">Przenieś</string>
     <string name="live_menu_sort_by">Sortuj według…</string>
+    <string name="live_menu_copy_to">Kopiuj kanały do</string>
+    <string name="live_menu_copy_to_title">Kopiuj %1$s do</string>
     <string name="live_menu_sort_playlist">Playlista</string>
     <string name="live_menu_sort_az_switch">A–Z</string>
     <string name="live_menu_sort_manual">Ręcznie</string>
@@ -56,6 +58,7 @@
     <string name="live_menu_no_past">Brak minionych audycji w przewodniku</string>
     <string name="live_menu_pick_day">Wybierz dzień · %1$s</string>
     <string name="live_menu_record">Nagraj</string>
+    <string name="live_menu_name_guide">Nazwa kanału jako przewodnik</string>
     <string name="live_menu_record_later">Nagraj późniejszą audycję</string>
     <string name="live_menu_record_now">Nagraj teraz</string>
     <string name="live_menu_remind">Przypomnij mi</string>
@@ -146,4 +149,16 @@
     <string name="crash_title">IMD TV zatrzymała się podczas uruchamiania. Skopiuj poniższe szczegóły do zgłoszenia na GitHubie.</string>
     <string name="crash_copy">Kopiuj</string>
     <string name="crash_open_anyway">Otwórz mimo to</string>
+    <string name="live_picker_now">Teraz: %1$s</string>
+    <string name="multi_layout_pip">Układ: obraz w obrazie</string>
+    <string name="multi_layout_grid">Układ: kafelki</string>
+    <string name="multi_make_main">Ustaw jako główny obraz</string>
+    <string name="live_paused">Wstrzymano</string>
+    <string name="live_shift_pause">Pauza</string>
+    <string name="live_shift_play">Odtwórz</string>
+    <string name="live_shift_back">Przewiń do tyłu</string>
+    <string name="live_shift_forward">Przewiń do przodu</string>
+    <string name="live_no_channels">Ta playlista nie ma kanałów na żywo. Sprawdź ją w Ustawienia › Playlisty.</string>
+    <string name="live_guide_waiting">"  Aktualizacja przewodnika czeka na połączenie z internetem"</string>
+    <string name="live_guide_retry">"  Aktualizacja przewodnika nie powiodła się; ponowna próba o %1$s"</string>
 </resources>

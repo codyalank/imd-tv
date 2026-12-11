@@ -160,5 +160,10 @@ fun countryLabel(country: String?): String = when {
 /** The TV's language as an English name ("English", "Arabic"), the form [languageOf] returns. */
 fun tvLanguage(): String = java.util.Locale.getDefault().getDisplayLanguage(java.util.Locale.ENGLISH)
 
+/** The TV's country (ISO code, as [detectCountry]): its own setting's, else the first country of its language; null when neither is known. */
+fun tvCountry(): String? = android.content.res.Resources.getSystem().configuration.locales[0].let { l ->
+    l.country.ifEmpty { null } ?: countriesOfLanguage(l.getDisplayLanguage(java.util.Locale.ENGLISH)).firstOrNull()
+}
+
 /** Kept by "Match TV language": that language, or no language detected at all (generic names like "NETFLIX SERIES"). */
 fun matchesLanguage(country: String?, language: String): Boolean = languageOf(country).let { it == language || it == "Other" }

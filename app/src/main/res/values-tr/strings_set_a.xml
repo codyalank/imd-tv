@@ -150,6 +150,8 @@
     <string name="set_a_epg_sources_playlist_expl">Bu oynatma listesinin rehber kaynaklarını ekleyin, yeniden adlandırın, zamanını kaydırın veya kaldırın</string>
     <string name="set_a_borrow_guide">Benzer kanallardan rehber ödünç al</string>
     <string name="set_a_borrow_guide_expl">Rehberi olmayan kanal, aynı adlı bir kanalınkini kullanır; örneğin Sport HEVC, Sport\'u kullanır</string>
+    <string name="set_a_name_guide">Etkinlik kanalları: ad rehber olarak</string>
+    <string name="set_a_name_guide_expl">Rehberi olmayan ve adı bir etkinlik olan kanallar (\"ESPN+ 07: Duke vs UNC 7:00 PM\") bu adı program olarak gösterir. Herhangi bir kanal: OK basılı tut › Rehber seçenekleri</string>
     <string name="set_a_clear_guide">Rehber verilerini temizle</string>
     <string name="set_a_clear_guide_confirm">Tekrar Tamam\'a basın — rehber sonraki güncellemeye kadar boş kalır</string>
     <string name="set_a_clear_guide_expl">İndirilen programları ve otomatik kanal bağlantılarını kaldır</string>
@@ -322,4 +324,19 @@
     <string name="set_a_deleting">Siliniyor…</string>
     <string name="set_a_mark_playing">Oynatılan kanalı işaretle</string>
     <string name="set_a_mark_playing_expl">Oynatılan kanalın adının önünde bir ▶, rehberde gezindikten sonra onu yeniden bulmanız için</string>
+    <string name="set_a_playlist_guide">Rehberde liste adı</string>
+    <string name="set_a_playlist_guide_expl">Saatin yanında rehberin hangi listeden olduğunu gösterir</string>
+    <string name="set_a_rail_docked">Kategoriler hep solda</string>
+    <string name="set_a_rail_docked_expl">Kategori listesini her zaman rehberin yanında gösterir; ilk sütunda Sol tuşu listeye geçer</string>
+    <string name="set_a_playlist_player">Oynatıcıda liste adı</string>
+    <string name="set_a_playlist_player_expl">Kanal adının üstünde oynatılan kanalın hangi listeden olduğunu gösterir</string>
+    <string name="set_a_account">Hesap</string>
+    <string name="set_a_account_unavailable">Sağlayıcı yanıt vermedi. OK yeniden dener.</string>
+    <string name="set_a_account_expires">Bitiş: %1$s</string>
+    <string name="set_a_account_no_expiry">Bitiş tarihi yok</string>
+    <string name="set_a_account_connections">%2$d bağlantıdan %1$d kullanımda</string>
+    <string name="set_a_time_offset_all">Saat farkı: tüm rehberler</string>
+    <string name="set_a_time_offset_all_expl">Aşağıdaki tüm rehberlere aynı farkı uygular. Kendi farkı olan kanal onu korur</string>
+    <string name="set_a_logo_size">Kanal logosu boyutu</string>
+    <string name="set_a_logo_size_expl">Rehber başlığındaki ve tam ekran bilgisindeki logo. Orta başlık her boyutu biraz daha küçük gösterir; küçük başlık Orta kalır</string>
 </resources>

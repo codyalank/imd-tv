@@ -51,6 +51,7 @@ class TimelineTest {
         assertEquals(OkAction.FULL_SCREEN, okAction(false, previewingId = 1, channelId = 1))
     }
     @Test fun okWithAutoplayAlwaysFullScreen() = assertEquals(OkAction.FULL_SCREEN, okAction(true, null, 1))
+    @Test fun okFullScreenSkipsPreview() = assertEquals(OkAction.FULL_SCREEN, okAction(false, null, 1, okFullScreen = true))
 
     @Test fun zapWrapsAndHandlesSingle() {
         assertEquals(2L, zap(listOf(1, 2, 3), 1, +1)); assertEquals(3L, zap(listOf(1, 2, 3), 1, -1))

@@ -42,6 +42,8 @@
     <string name="live_menu_keep_it">Koru</string>
     <string name="live_menu_move">Taşı</string>
     <string name="live_menu_sort_by">Sırala…</string>
+    <string name="live_menu_copy_to">Kanalları şuraya kopyala</string>
+    <string name="live_menu_copy_to_title">%1$s şuraya kopyala</string>
     <string name="live_menu_sort_playlist">Oynatma listesi</string>
     <string name="live_menu_sort_az_switch">A–Z</string>
     <string name="live_menu_sort_manual">Manuel</string>
@@ -56,6 +58,7 @@
     <string name="live_menu_no_past">Rehberde geçmiş program yok</string>
     <string name="live_menu_pick_day">Gün seç · %1$s</string>
     <string name="live_menu_record">Kaydet</string>
+    <string name="live_menu_name_guide">Kanal adını rehber olarak kullan</string>
     <string name="live_menu_record_later">Sonraki bir programı kaydet</string>
     <string name="live_menu_record_now">Şimdi kaydet</string>
     <string name="live_menu_remind">Hatırlat</string>
@@ -146,4 +149,16 @@
     <string name="crash_title">IMD TV başlatılırken durdu. Aşağıdaki ayrıntıları bir GitHub kaydına kopyalayın.</string>
     <string name="crash_copy">Kopyala</string>
     <string name="crash_open_anyway">Yine de aç</string>
+    <string name="live_picker_now">Şimdi: %1$s</string>
+    <string name="multi_layout_pip">Düzen: resim içinde resim</string>
+    <string name="multi_layout_grid">Düzen: kutular</string>
+    <string name="multi_make_main">Ana görüntü yap</string>
+    <string name="live_paused">Duraklatıldı</string>
+    <string name="live_shift_pause">Duraklat</string>
+    <string name="live_shift_play">Oynat</string>
+    <string name="live_shift_back">Geri sar</string>
+    <string name="live_shift_forward">İleri sar</string>
+    <string name="live_no_channels">Bu oynatma listesinde canlı kanal yok. Ayarlar › Oynatma listeleri bölümünden kontrol edin.</string>
+    <string name="live_guide_waiting">"  Rehber güncellemesi internet bağlantısı bekliyor"</string>
+    <string name="live_guide_retry">"  Rehber güncellemesi başarısız; %1$s saatinde yeniden denenecek"</string>
 </resources>

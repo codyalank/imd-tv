@@ -12,7 +12,6 @@
     <string name="sports_favourites_title">Skuadrat dhe kompeticionet e tua</string>
     <string name="sports_no_favourites">Nuk ka ndeshje për skuadrat ose kompeticionet e tua këtë ditë. Zgjidhi te Skuadrat e preferuara dhe Kompeticionet e preferuara.</string>
     <string name="sports_no_games">Nuk ka ndeshje këtë ditë.</string>
-    <string name="sports_no_other_games">Nuk ka ndeshje të tjera këtë ditë.</string>
     <string name="sports_stats">Statistikat / Të gjitha transmetimet</string>
     <string name="sports_preview">Parapamje</string>
     <string name="sports_updated">Përditësuar %1$s</string>
@@ -42,6 +41,12 @@
     <string name="sports_sport_cricket">Kriket</string>
     <string name="sports_show_tab">Shfaq SportsHub</string>
     <string name="sports_show_tab_expl">Skeda SportsHub në menynë e sipërme. Rezultatet merren vetëm kur është e hapur.</string>
+    <string name="sports_spoiler_free">Pa spoiler</string>
+    <string name="sports_spoiler_free_expl">Fshih rezultatet, ngjarjet e ndeshjes dhe formën e fundit</string>
+    <string name="sports_reminders">Kujtesa ndeshjesh</string>
+    <string name="sports_reminders_expl">Një njoftim 5 minuta para se të luajë një ekip që ndiqni, me Shiko kur udhëzuesi e shfaq. Rezultatet merren ndërsa aplikacioni është i hapur</string>
+    <string name="sports_reminder_body">%1$s fillon në %2$s</string>
+    <string name="sports_reminder_match">Detajet e ndeshjes</string>
     <string name="sports_preview_fade">Zbehja e parapamjes</string>
     <string name="sports_preview_fade_expl">Parapamja zbehet në sfond, si udhëzuesi TV. Joaktiv: një kuti me kornizë.</string>
     <string name="sports_sports_title">Sportet</string>
@@ -82,4 +87,17 @@
     <string name="sports_col_ga">GA</string>
     <string name="sports_last5">5 të fundit</string>
     <string name="sports_region_asia">Azia</string>
+    <string name="sports_all">Të gjitha sportet</string>
+    <string name="sports_sport_motorsport">Sporte motorike</string>
+    <string name="sports_sport_boxing">Boks</string>
+    <string name="sports_sport_darts">Darts</string>
+    <string name="sports_sport_handball">Hendboll</string>
+    <string name="sports_sport_gaelic">Sporte galike</string>
+    <string name="sports_sport_wrestling">Mundje</string>
+    <string name="sports_sport_lacrosse">Lakros</string>
+    <string name="sports_sport_baseball">Bejsboll</string>
+    <string name="sports_sport_rugby_league">Regbi ligë</string>
+    <string name="sports_sport_aussie_rules">Futboll australian</string>
+    <string name="sports_sport_tennis">Tenis</string>
+    <string name="sports_no_team_list">Ky sport nuk ka skuadra për të ndjekur.</string>
 </resources>

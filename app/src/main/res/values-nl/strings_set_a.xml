@@ -150,6 +150,8 @@
     <string name="set_a_epg_sources_playlist_expl">Gidsbronnen van deze playlist toevoegen, hernoemen, in tijd verschuiven of verwijderen</string>
     <string name="set_a_borrow_guide">Gids lenen van vergelijkbare zenders</string>
     <string name="set_a_borrow_guide_expl">Een zender zonder gids gebruikt die van een zender met dezelfde naam, bijv. Sport HEVC gebruikt Sport</string>
+    <string name="set_a_name_guide">Evenementzenders: naam als gids</string>
+    <string name="set_a_name_guide_expl">Zenders zonder gids waarvan de naam een evenement is (\"ESPN+ 07: Duke vs UNC 7:00 PM\") tonen die naam als programma. Voor elke zender: houd OK › Gidsopties</string>
     <string name="set_a_clear_guide">Gidsgegevens wissen</string>
     <string name="set_a_clear_guide_confirm">Druk nogmaals op OK — de gids blijft leeg tot de volgende update</string>
     <string name="set_a_clear_guide_expl">Verwijder gedownloade programma\'s en automatische zenderkoppelingen</string>
@@ -322,4 +324,19 @@
     <string name="set_a_deleting">Verwijderen…</string>
     <string name="set_a_mark_playing">Spelende zender markeren</string>
     <string name="set_a_mark_playing_expl">Een ▶ voor de naam van de zender die speelt, zodat je hem terugvindt na het scrollen door de gids</string>
+    <string name="set_a_playlist_guide">Naam van de playlist in de gids</string>
+    <string name="set_a_playlist_guide_expl">Toont naast de klok uit welke playlist de gids komt</string>
+    <string name="set_a_rail_docked">Categorieën altijd links</string>
+    <string name="set_a_rail_docked_expl">Toont de categorielijst altijd naast de gids; Links vanaf de eerste kolom gaat erin</string>
+    <string name="set_a_playlist_player">Naam van de playlist in de speler</string>
+    <string name="set_a_playlist_player_expl">Toont boven de zendernaam uit welke playlist de spelende zender komt</string>
+    <string name="set_a_account">Account</string>
+    <string name="set_a_account_unavailable">De provider gaf geen antwoord. OK probeert opnieuw.</string>
+    <string name="set_a_account_expires">Verloopt op %1$s</string>
+    <string name="set_a_account_no_expiry">Geen vervaldatum</string>
+    <string name="set_a_account_connections">%1$d van %2$d verbindingen in gebruik</string>
+    <string name="set_a_time_offset_all">Tijdverschuiving: alle gidsen</string>
+    <string name="set_a_time_offset_all_expl">Geeft alle gidsen hieronder dezelfde verschuiving. Een zender met een eigen verschuiving houdt die</string>
+    <string name="set_a_logo_size">Grootte zenderlogo</string>
+    <string name="set_a_logo_size_expl">Logo in de kop van de gids en de info op volledig scherm. Een middelgrote kop toont elke grootte iets kleiner; een kleine blijft Gemiddeld</string>
 </resources>

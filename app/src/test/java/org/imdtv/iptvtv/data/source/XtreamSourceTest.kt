@@ -16,6 +16,7 @@ import org.junit.Test
 import org.imdtv.iptvtv.data.model.Channel
 import org.imdtv.iptvtv.data.model.StreamFormat
 
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class) // android.util.Log
 class XtreamSourceTest {
     private val server = MockWebServer()
     private var authFixture = "auth_ok.json"
@@ -51,6 +52,14 @@ class XtreamSourceTest {
 
     private suspend fun channel(id: String, format: StreamFormat = StreamFormat.TS): Channel =
         source(format).liveChannels().single { it.remoteId == id }
+
+    /** #75: an archive with no length is still catch-up. */
+    @Test
+    fun catchUpDays() = runTest {
+        assertEquals(null, channel("101").archiveDays)
+        assertEquals(3, channel("103").archiveDays)
+        assertEquals(7, channel("104").archiveDays)
+    }
 
     @Test
     fun mapsLiveStreams() = runTest {

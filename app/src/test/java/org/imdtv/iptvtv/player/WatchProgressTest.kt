@@ -16,6 +16,13 @@ class WatchProgressTest {
 
     private val eps = listOf(ep("s2e1", 2, 1), ep("s1e2", 1, 2), ep("s1e1", 1, 1))
 
+    @Test fun nextEpisodeRunsIntoTheNextSeasonAndStopsAtTheLast() {
+        assertEquals("s1e2", episodeAfter(eps, "s1e1")?.remoteId)
+        assertEquals("s2e1", episodeAfter(eps, "s1e2")?.remoteId)
+        assertNull(episodeAfter(eps, "s2e1"))
+        assertNull(episodeAfter(eps, "gone"))
+    }
+
     @Test fun watchedAtNinetyFivePercent() {
         assertTrue(isWatched(95_000_000, 100_000_000))
         assertFalse(isWatched(94_000_000, 100_000_000))

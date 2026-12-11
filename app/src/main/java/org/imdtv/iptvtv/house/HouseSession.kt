@@ -631,6 +631,9 @@ class HouseSession(private val context: Context, val prefs: HousePrefs) {
         }
     }
 
+    /** A relay to call from outside House (the running session's, else the saved server, else mDNS). */
+    suspend fun relayClient(): RelayClient? = client ?: (prefs.serverOverride ?: Discovery.find(context))?.let { RelayClient(it, http) }
+
     /** "Play everywhere": [url] (a direct link, login filled in) as the house movie from [positionS]. null = ok, else why not. */
     suspend fun sendMovieToHouse(url: String, type: String, id: String?, title: String, positionS: Double): String? {
         val c = client ?: (prefs.serverOverride ?: Discovery.find(context))?.let { RelayClient(it, http) }

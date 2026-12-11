@@ -22,7 +22,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,14 +49,16 @@ import org.imdtv.iptvtv.ui.theme.themeBackground
 
 /** "Sat 15/11 6.00pm · 1h 05m" (length once known). */
 fun recordingWhen(r: RecordingEntity): String {
-    val start = r.actualStart ?: r.scheduledStart
-    val length = r.actualEnd?.let { it - start } ?: (r.scheduledEnd - start).takeIf { r.status == RecStatus.SCHEDULED }
+    // Saved from catch-up: when it was on, not when it was saved.
+    val start = if (r.fromCatchUp) r.scheduledStart else r.actualStart ?: r.scheduledStart
+    val length = if (r.fromCatchUp) r.scheduledEnd - start else r.actualEnd?.let { it - start } ?: (r.scheduledEnd - start).takeIf { r.status == RecStatus.SCHEDULED }
     return "${dayDate(start)} ${clockTime(start)}" + (length?.let { " · ${duration(it)}" } ?: "")
 }
 
 fun recordingStatus(context: Context, r: RecordingEntity): String = when (r.status) {
     RecStatus.SCHEDULED -> context.getString(R.string.vod_rec_status_scheduled)
-    RecStatus.RECORDING -> context.getString(R.string.vod_rec_status_recording, clockTime(r.scheduledEnd))
+    RecStatus.RECORDING -> if (r.fromCatchUp) context.getString(R.string.vod_rec_status_saving, android.text.format.Formatter.formatShortFileSize(context, r.bytes))
+        else context.getString(R.string.vod_rec_status_recording, clockTime(r.scheduledEnd))
     RecStatus.DONE -> ""
     RecStatus.STOPPED -> r.statusReason?.let { recordingReason(context, it) } ?: context.getString(R.string.vod_rec_status_stopped)
     RecStatus.FAILED -> r.statusReason?.let { recordingReason(context, it) } ?: context.getString(R.string.vod_rec_status_failed)
@@ -75,6 +76,7 @@ private val FIXED_REASONS = mapOf(
     "Failed — the recording couldn't start" to R.string.vod_rec_reason_cant_start,
     "Failed — no USB drive found" to R.string.vod_rec_reason_no_usb,
     "Stopped — stream lost" to R.string.vod_rec_reason_stream_lost,
+    CANT_RESUME to R.string.vod_rec_reason_cant_resume,
     "Failed — provider refused a second stream" to R.string.vod_rec_reason_second_stream,
     "Stopped — storage full" to R.string.vod_rec_reason_storage_full,
 )
@@ -108,7 +110,7 @@ private fun RecordingEntity.playable() = location != null && (status == RecStatu
 @Composable
 fun RecordingMenu(r: RecordingEntity, all: Boolean, onPlay: (RecordingEntity) -> Unit, onDismiss: () -> Unit) {
     val c = (LocalContext.current.applicationContext as IptvApp).container
-    val scope = rememberCoroutineScope()
+    val scope = c.background // not the menu's own scope: closing the menu would cancel the delete halfway
     var confirm by remember(r.id) { mutableStateOf(false) }
     if (confirm) {
         ContextMenu(stringResource(R.string.vod_rec_delete_q, r.title), listOf(
@@ -122,7 +124,11 @@ fun RecordingMenu(r: RecordingEntity, all: Boolean, onPlay: (RecordingEntity) ->
         when (r.status) {
             RecStatus.SCHEDULED -> add(stringResource(R.string.vod_rec_cancel_recording) to { scope.launch { c.recordings.cancel(r.id) }; onDismiss() })
             RecStatus.RECORDING -> add(stringResource(R.string.vod_rec_stop_recording) to { c.recordings.stop(r.id); onDismiss() })
-            else -> add(stringResource(R.string.vod_rec_delete) to { confirm = true })
+            else -> {
+                if (r.fromCatchUp && r.status == RecStatus.STOPPED && r.location != null)
+                    add(stringResource(R.string.vod_rec_resume) to { scope.launch { c.recordings.resumeDownload(r.id) }; onDismiss() })
+                add(stringResource(R.string.vod_rec_delete) to { confirm = true })
+            }
         }
     }
     ContextMenu(r.title, items, onDismiss)

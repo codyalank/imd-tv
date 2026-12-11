@@ -77,15 +77,14 @@ fun XcubeLive(vm: LiveViewModel, card: XcubeCard, onFullScreen: (ChannelEntity) 
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().height(205.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 FocusBox(onClick = { ch?.let { state.onOk(it, onFullScreen) } }, modifier = Modifier.bladeCard(card)) { f ->
-                    ChannelCard(ch, ch?.displayName(strip).orEmpty(), progs, now, heroBadges(focused?.id, previewingId, formats), logoSource,
+                    ChannelCard(ch, listOfNotNull(ch?.displayName(strip), vm.playlistName.collectAsState().value.takeIf { vm.settings.collectAsState().value.playlistInGuide }).joinToString("  ·  "), progs, now, heroBadges(focused?.id, previewingId, formats), logoSource,
                         Modifier.width(360.dp).border(2.dp, if (f) Color.White else Color.Transparent, RoundedCornerShape(10.dp)))
                 }
                 Column(Modifier.weight(1f)) {
                     Preview(vm, visible = state.previewing, screen = screen, edge = PreviewEdge.NONE,
                         modifier = Modifier.size(300.dp, 150.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x40000000)))
                     val cur = progs.firstOrNull { it.start <= now && now < it.stop }
-                    Text(cur?.desc.orEmpty(), fontSize = 12.sp, lineHeight = 16.sp, color = Color.White, maxLines = 3,
-                        overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                    org.imdtv.iptvtv.ui.ScrollingText(cur?.desc.orEmpty(), maxLines = 3, fontSize = 12.sp, lineHeight = 16.sp, color = Color.White, modifier = Modifier.padding(top = 6.dp))
                 }
             }
             GuideGrid(vm, state, XCUBE_GRID, onFullScreen, onLeftAtStart = { state.railOpen = true },
@@ -114,7 +113,7 @@ fun ChannelCard(ch: ChannelEntity?, name: String, progs: List<GuideProgramme>, n
             Column(Modifier.weight(1f)) {
                 Text(cur?.title ?: stringResource(R.string.vod_no_guide_info), fontSize = 14.sp * org.imdtv.iptvtv.ui.LocalTitleScale.current, fontWeight = FontWeight.SemiBold, color = CARD_TEXT,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (cur != null) {
+                if (cur != null && !cur.fromName) {
                     Text("${clockTime(cur.start)} – ${clockTime(cur.stop)}", fontSize = 12.sp, color = CARD_TEXT.copy(alpha = .8f))
                     val f = ((now - cur.start).toFloat() / (cur.stop - cur.start)).coerceIn(0f, 1f)
                     Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x332E8B1E))) {

@@ -248,19 +248,19 @@ class SyncManager(
     /** Asks [m] to show a pairing code. */
     suspend fun hello(m: FoundBox): Boolean = runCatching { request(m.host, m.port, SyncPath.HELLO, mapOf("X-Name" to java.net.URLEncoder.encode(boxName, "UTF-8"))).first == 200 }.getOrDefault(false)
 
-    /** Sends the code typed in; on success [m] becomes this box's master and a first pull runs. */
-    suspend fun pair(m: FoundBox, code: String): Boolean {
+    /** Sends the code typed in; on success [m] becomes this box's master and a first pull runs ([pullNow] false: the caller does it). */
+    suspend fun pair(m: FoundBox, code: String, pullNow: Boolean = true): Boolean {
         val (status, body) = runCatching { request(m.host, m.port, SyncPath.PAIR, mapOf("X-Name" to boxName, "X-Code" to code)) }.getOrNull() ?: return false
         if (status != 200) return false
         val (id, key) = String(body.first).split(' ').takeIf { it.size == 2 } ?: return false
         edit { it.copy(master = MasterBox(m.name, m.host, m.port, id, Secrets.encrypt(key)!!)) }
         problem.value = null
-        scope.launch { pull() }
+        if (pullNow) scope.launch { pull() }
         return true
     }
 
     /** Pulls and mirrors the master's snapshot; quiet when the master can't be reached (the problem shows on its row). [force]: even if unchanged. */
-    suspend fun pull(force: Boolean = false) = pullLock.withLock {
+    suspend fun pull(force: Boolean = false, onPlaylist: (org.imdtv.iptvtv.data.backup.BPlaylist) -> Unit = {}, onStage: (org.imdtv.iptvtv.data.repo.SyncStage) -> Unit = {}) = pullLock.withLock {
         val m = current().master?.takeIf { current().role == SyncRole.FOLLOWER } ?: return@withLock
         val key = Secrets.decrypt(m.key)?.unhex() ?: return@withLock run { problem.value = context.getString(R.string.set_b_pair_again) }
         pulling.value = true
@@ -284,7 +284,7 @@ class SyncManager(
                 200 -> {
                     val t1 = System.currentTimeMillis()
                     val snap = decodeSnapshot(String(open(key, body.first)))
-                    val r = backup.mirror(snap) {}
+                    val r = backup.mirror(snap, onPlaylist, onStage) {}
                     val t2 = System.currentTimeMillis()
                     afterMirror(r)
                     Log.i(TAG, "Pull ${body.first.size} B: fetch ${t1 - t0} ms, apply ${t2 - t1} ms, after ${System.currentTimeMillis() - t2} ms (guide changed: ${r.guideChanged})")

@@ -42,6 +42,8 @@
     <string name="live_menu_keep_it">Păstrează</string>
     <string name="live_menu_move">Mută</string>
     <string name="live_menu_sort_by">Sortează după…</string>
+    <string name="live_menu_copy_to">Copiază canalele în</string>
+    <string name="live_menu_copy_to_title">Copiază %1$s în</string>
     <string name="live_menu_sort_playlist">Playlist</string>
     <string name="live_menu_sort_az_switch">A–Z</string>
     <string name="live_menu_sort_manual">Manual</string>
@@ -56,6 +58,7 @@
     <string name="live_menu_no_past">Nicio emisiune anterioară în ghid</string>
     <string name="live_menu_pick_day">Alege o zi · %1$s</string>
     <string name="live_menu_record">Înregistrează</string>
+    <string name="live_menu_name_guide">Numele canalului ca ghid</string>
     <string name="live_menu_record_later">Înregistrează o emisiune ulterioară</string>
     <string name="live_menu_record_now">Înregistrează acum</string>
     <string name="live_menu_remind">Amintește-mi</string>
@@ -146,4 +149,16 @@
     <string name="crash_title">IMD TV s-a oprit la pornire. Copiază detaliile de mai jos într-un issue pe GitHub.</string>
     <string name="crash_copy">Copiază</string>
     <string name="crash_open_anyway">Deschide oricum</string>
+    <string name="live_picker_now">Acum: %1$s</string>
+    <string name="multi_layout_pip">Aspect: imagine în imagine</string>
+    <string name="multi_layout_grid">Aspect: mozaic</string>
+    <string name="multi_make_main">Setează ca imagine principală</string>
+    <string name="live_paused">În pauză</string>
+    <string name="live_shift_pause">Pauză</string>
+    <string name="live_shift_play">Redare</string>
+    <string name="live_shift_back">Derulează înapoi</string>
+    <string name="live_shift_forward">Derulează înainte</string>
+    <string name="live_no_channels">Acest playlist nu are canale live. Verifică-l în Setări › Playlisturi.</string>
+    <string name="live_guide_waiting">"  Actualizarea ghidului așteaptă o conexiune la internet"</string>
+    <string name="live_guide_retry">"  Actualizarea ghidului a eșuat; se reîncearcă la %1$s"</string>
 </resources>

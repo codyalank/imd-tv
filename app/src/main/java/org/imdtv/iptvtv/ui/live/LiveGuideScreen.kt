@@ -44,12 +44,13 @@ import androidx.compose.foundation.border
 import androidx.compose.ui.platform.LocalDensity
 
 @Composable
-fun LiveGuideScreen(vm: LiveViewModel, nav: @Composable () -> Unit, onFullScreen: (ChannelEntity) -> Unit, menuFocus: androidx.compose.ui.focus.FocusRequester) {
+fun LiveGuideScreen(vm: LiveViewModel, nav: @Composable () -> Unit, onFullScreen: (ChannelEntity) -> Unit, menuFocus: androidx.compose.ui.focus.FocusRequester, pingMs: Int? = null) {
     val state = rememberGuideState(vm)
     androidx.compose.runtime.LaunchedEffect(vm.openRail) { if (vm.openRail) { vm.openRail = false; state.railOpen = true } }
     val rail by vm.rail.collectAsState()
     val entry by vm.entry.collectAsState()
     val updating by vm.guideUpdating.collectAsState()
+    val waiting by vm.guideWaiting.collectAsState()
     val settings = vm.settings.collectAsState().value
     // Header size: everything below the nav moves up by [shift]; the grid gains rows of about the same height.
     val shift = org.imdtv.iptvtv.data.settings.headerShiftDp(settings.headerSize).dp
@@ -64,6 +65,9 @@ fun LiveGuideScreen(vm: LiveViewModel, nav: @Composable () -> Unit, onFullScreen
     // Liquid's framed preview, also Glass's when Preview fade is off: 16:9, as tall as the hero panel.
     val boxed = backdrop != null || !settings.previewFade
     val boxH = 232.dp - shift
+    // #101: the category list docked on the left of the grid, which moves right to make room.
+    val docked = settings.railDocked
+    val gridStart = if (docked) 24.dp + 260.dp + 8.dp else 24.dp
     Box(Modifier.fillMaxSize().onSizeChanged { screen = Size(it.width.toFloat(), it.height.toFloat()) }.drawWithCache {
         // The Chromecast GPU is the bottleneck: rasterise the full-screen gradients once, then just blit them.
         val img = backdrop?.sharp ?: backgroundBitmap(colors, this, size, Offset.Zero, size)
@@ -87,17 +91,19 @@ fun LiveGuideScreen(vm: LiveViewModel, nav: @Composable () -> Unit, onFullScreen
             .then(if (backdrop != null) Modifier.height(232.dp - shift) else Modifier).glass().padding(inset), settings.headerSize, sky)
 
         if (rail?.isEmpty() == true) {
-            Text(stringResource(R.string.live_all_hidden), fontSize = 16.sp,
+            Text(stringResource(if (vm.hasChannels.collectAsState().value) R.string.live_all_hidden else R.string.live_no_channels), fontSize = 16.sp,
                 color = Color.White, modifier = Modifier.padding(start = 24.dp, top = 380.dp))
         }
         // Touch: a tap on the "◀ category" line opens the rail (a remote presses Left).
-        Row(Modifier.padding(start = 24.dp, top = gridTop - 18.dp).onTouchTap { state.railOpen = true }, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = gridStart, top = gridTop - 18.dp).onTouchTap { state.railOpen = true }, verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "◀ ${entry?.titleText().orEmpty()}", fontSize = 11.sp, color = Color.White, maxLines = 1,
                 modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(colors.cellDim).padding(horizontal = 7.dp, vertical = 2.dp),
             )
             Text(stringResource(R.string.live_press_left), fontSize = 11.sp, color = colors.muted)
-            if (updating) {
+            pingMs?.let { Text("  |  ${org.imdtv.iptvtv.ui.pingLabel(it)}", fontSize = 11.sp, color = colors.muted) }
+            waiting?.let { Text(guideWaitText(it), fontSize = 11.sp, color = colors.muted) }
+            if (waiting == null && updating) {
                 Spacer(Modifier.width(16.dp)); Spinner(size = 11.dp, color = colors.muted)
                 Text(stringResource(R.string.live_updating_guide), fontSize = 11.sp, color = colors.muted)
             }
@@ -106,8 +112,9 @@ fun LiveGuideScreen(vm: LiveViewModel, nav: @Composable () -> Unit, onFullScreen
         // Glass and Liquid: the grid runs off the right edge and stops 12dp above the bottom, so the last row's border shows; GuideGrid splits it into 5–9 whole rows.
         val grid = (if (backdrop != null) LIQUID_GRID else GLASS_GRID).copy(gap = if (rows > 5) 2.dp else 4.dp)
         GuideGrid(vm, state, grid, onFullScreen, onLeftAtStart = { state.railOpen = true }, rows = rows,
-            modifier = Modifier.backOpensRail(vm, state).padding(start = 24.dp, top = gridTop, bottom = 12.dp).fillMaxSize().glass(blur = false).padding(inset)) // no backdrop patch on the grid: the performance gate (ledger)
-        if (state.railOpen) CategoryRail(vm, state, menuFocus)
+            modifier = Modifier.backOpensRail(vm, state).padding(start = gridStart, top = gridTop, bottom = 12.dp).fillMaxSize().glass(blur = false).padding(inset)) // no backdrop patch on the grid: the performance gate (ledger)
+        if (docked) CategoryRail(vm, state, menuFocus, Modifier.padding(start = 24.dp, top = gridTop - 18.dp, bottom = 12.dp), docked = true)
+        else if (state.railOpen) CategoryRail(vm, state, menuFocus)
         GuideMenus(vm, state)
     }
 }
@@ -129,3 +136,9 @@ private fun GuideHero(vm: LiveViewModel, modifier: Modifier, size: HeaderSize, s
         at = Timeline.cursorAt(cursor, now, vm.inPast.collectAsState().value), sky = sky,
         showName = vm.settings.collectAsState().value.wideGuideNames)
 }
+
+/** The guide status line for [EpgRefreshWorker.waiting]. */
+@Composable
+fun guideWaitText(waiting: Long): String =
+    if (waiting == org.imdtv.iptvtv.work.EpgRefreshWorker.WAITING_FOR_NETWORK) stringResource(R.string.live_guide_waiting)
+    else stringResource(R.string.live_guide_retry, android.text.format.DateFormat.getTimeFormat(androidx.compose.ui.platform.LocalContext.current).format(java.util.Date(waiting)))

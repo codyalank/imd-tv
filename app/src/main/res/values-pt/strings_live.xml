@@ -42,6 +42,8 @@
     <string name="live_menu_keep_it">Manter</string>
     <string name="live_menu_move">Mover</string>
     <string name="live_menu_sort_by">Ordenar por…</string>
+    <string name="live_menu_copy_to">Copiar canais para</string>
+    <string name="live_menu_copy_to_title">Copiar %1$s para</string>
     <string name="live_menu_sort_playlist">Lista de reprodução</string>
     <string name="live_menu_sort_az_switch">A–Z</string>
     <string name="live_menu_sort_manual">Manual</string>
@@ -56,6 +58,7 @@
     <string name="live_menu_no_past">Sem programas anteriores no guia</string>
     <string name="live_menu_pick_day">Escolher um dia · %1$s</string>
     <string name="live_menu_record">Gravar</string>
+    <string name="live_menu_name_guide">Usar o nome do canal como guia</string>
     <string name="live_menu_record_later">Gravar um programa posterior</string>
     <string name="live_menu_record_now">Gravar agora</string>
     <string name="live_menu_remind">Lembrar-me</string>
@@ -146,4 +149,16 @@
     <string name="crash_title">O IMD TV parou ao iniciar. Copie os detalhes abaixo para um issue no GitHub.</string>
     <string name="crash_copy">Copiar</string>
     <string name="crash_open_anyway">Abrir mesmo assim</string>
+    <string name="live_picker_now">Agora: %1$s</string>
+    <string name="multi_layout_pip">Disposição: imagem na imagem</string>
+    <string name="multi_layout_grid">Disposição: mosaico</string>
+    <string name="multi_make_main">Usar como imagem principal</string>
+    <string name="live_paused">Em pausa</string>
+    <string name="live_shift_pause">Pausa</string>
+    <string name="live_shift_play">Reproduzir</string>
+    <string name="live_shift_back">Recuar</string>
+    <string name="live_shift_forward">Avançar</string>
+    <string name="live_no_channels">Esta lista não tem canais em direto. Verifique-a em Definições › Listas.</string>
+    <string name="live_guide_waiting">"  A atualização do guia aguarda uma ligação à internet"</string>
+    <string name="live_guide_retry">"  A atualização do guia falhou; nova tentativa às %1$s"</string>
 </resources>

@@ -42,6 +42,8 @@
     <string name="live_menu_keep_it">Conservar</string>
     <string name="live_menu_move">Mover</string>
     <string name="live_menu_sort_by">Ordenar por…</string>
+    <string name="live_menu_copy_to">Copiar canales a</string>
+    <string name="live_menu_copy_to_title">Copiar %1$s a</string>
     <string name="live_menu_sort_playlist">Lista de reproducción</string>
     <string name="live_menu_sort_az_switch">A–Z</string>
     <string name="live_menu_sort_manual">Manual</string>
@@ -56,6 +58,7 @@
     <string name="live_menu_no_past">No hay programas pasados en la guía</string>
     <string name="live_menu_pick_day">Elige un día · %1$s</string>
     <string name="live_menu_record">Grabar</string>
+    <string name="live_menu_name_guide">Usar el nombre del canal como guía</string>
     <string name="live_menu_record_later">Grabar un programa posterior</string>
     <string name="live_menu_record_now">Grabar ahora</string>
     <string name="live_menu_remind">Recordármelo</string>
@@ -146,4 +149,16 @@
     <string name="crash_title">IMD TV se detuvo al iniciarse. Copia los detalles de abajo en una incidencia de GitHub.</string>
     <string name="crash_copy">Copiar</string>
     <string name="crash_open_anyway">Abrir de todos modos</string>
+    <string name="live_picker_now">Ahora: %1$s</string>
+    <string name="multi_layout_pip">Diseño: imagen en imagen</string>
+    <string name="multi_layout_grid">Diseño: mosaico</string>
+    <string name="multi_make_main">Poner como imagen principal</string>
+    <string name="live_paused">En pausa</string>
+    <string name="live_shift_pause">Pausa</string>
+    <string name="live_shift_play">Reproducir</string>
+    <string name="live_shift_back">Retroceder</string>
+    <string name="live_shift_forward">Avanzar</string>
+    <string name="live_no_channels">Esta lista no tiene canales en directo. Revísala en Ajustes › Listas.</string>
+    <string name="live_guide_waiting">"  La actualización de la guía espera una conexión a internet"</string>
+    <string name="live_guide_retry">"  La actualización de la guía falló; se reintentará a las %1$s"</string>
 </resources>

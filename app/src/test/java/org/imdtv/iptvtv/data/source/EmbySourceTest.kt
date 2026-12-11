@@ -39,4 +39,13 @@ class EmbySourceTest {
         assertEquals(0, server.requestCount)
         assertEquals(org.imdtv.iptvtv.R.string.set_b_emby_failed, JellyfinException(500, emby = true).resId)
     }
+
+    @Test fun introFromChapters() = runTest { // #71
+        server.enqueue(MockResponse().setBody("""{"Id":"e1","Chapters":[{"StartPositionTicks":0,"MarkerType":"Chapter"},
+            {"StartPositionTicks":300000000,"MarkerType":"IntroStart"},{"StartPositionTicks":900000000,"MarkerType":"IntroEnd"}]}"""))
+        server.enqueue(MockResponse().setBody("""{"Id":"e2"}"""))
+        val s = JellyfinSource(server.url("/emby").toString(), "tok", "uid", auth, emptySet(), OkHttpClient(), xtreamJson(), emby = true)
+        assertEquals(30_000L..90_000L, s.intro("e1"))
+        assertNull(s.intro("e2"))
+    }
 }

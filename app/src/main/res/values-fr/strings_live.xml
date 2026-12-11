@@ -42,6 +42,8 @@
     <string name="live_menu_keep_it">Conserver</string>
     <string name="live_menu_move">Déplacer</string>
     <string name="live_menu_sort_by">Trier par…</string>
+    <string name="live_menu_copy_to">Copier les chaînes vers</string>
+    <string name="live_menu_copy_to_title">Copier %1$s vers</string>
     <string name="live_menu_sort_playlist">Playlist</string>
     <string name="live_menu_sort_az_switch">A–Z</string>
     <string name="live_menu_sort_manual">Manuel</string>
@@ -56,6 +58,7 @@
     <string name="live_menu_no_past">Aucun programme passé dans le guide</string>
     <string name="live_menu_pick_day">Choisir un jour · %1$s</string>
     <string name="live_menu_record">Enregistrer</string>
+    <string name="live_menu_name_guide">Nom de la chaîne comme guide</string>
     <string name="live_menu_record_later">Enregistrer un programme ultérieur</string>
     <string name="live_menu_record_now">Enregistrer maintenant</string>
     <string name="live_menu_remind">Me le rappeler</string>
@@ -146,4 +149,16 @@
     <string name="crash_title">IMD TV s\'est arrêtée au démarrage. Copiez les détails ci-dessous dans un ticket GitHub.</string>
     <string name="crash_copy">Copier</string>
     <string name="crash_open_anyway">Ouvrir quand même</string>
+    <string name="live_picker_now">En ce moment : %1$s</string>
+    <string name="multi_layout_pip">Disposition : image dans l\'image</string>
+    <string name="multi_layout_grid">Disposition : mosaïque</string>
+    <string name="multi_make_main">Mettre en image principale</string>
+    <string name="live_paused">En pause</string>
+    <string name="live_shift_pause">Pause</string>
+    <string name="live_shift_play">Lecture</string>
+    <string name="live_shift_back">Retour rapide</string>
+    <string name="live_shift_forward">Avance rapide</string>
+    <string name="live_no_channels">Cette playlist n\'a aucune chaîne en direct. Vérifiez-la dans Réglages › Playlists.</string>
+    <string name="live_guide_waiting">"  La mise à jour du guide attend une connexion internet"</string>
+    <string name="live_guide_retry">"  Échec de la mise à jour du guide ; nouvel essai à %1$s"</string>
 </resources>

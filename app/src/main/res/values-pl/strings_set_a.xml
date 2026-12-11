@@ -150,6 +150,8 @@
     <string name="set_a_epg_sources_playlist_expl">Dodawanie, zmiana nazw, przesuwanie czasu lub usuwanie źródeł przewodnika tej playlisty</string>
     <string name="set_a_borrow_guide">Pożyczaj przewodnik od podobnych kanałów</string>
     <string name="set_a_borrow_guide_expl">Kanał bez przewodnika używa przewodnika kanału o tej samej nazwie, np. Sport HEVC używa Sport</string>
+    <string name="set_a_name_guide">Kanały wydarzeń: nazwa jako przewodnik</string>
+    <string name="set_a_name_guide_expl">Kanały bez przewodnika, których nazwa to wydarzenie („ESPN+ 07: Duke vs UNC 7:00 PM”), pokazują ją jako program. Dowolny kanał: przytrzymaj OK › Opcje przewodnika</string>
     <string name="set_a_clear_guide">Wyczyść dane przewodnika</string>
     <string name="set_a_clear_guide_confirm">Naciśnij OK ponownie — przewodnik będzie pusty do następnej aktualizacji</string>
     <string name="set_a_clear_guide_expl">Usuwa pobrane audycje i automatyczne powiązania kanałów</string>
@@ -344,4 +346,19 @@
     <string name="set_a_deleting">Usuwanie…</string>
     <string name="set_a_mark_playing">Oznacz odtwarzany kanał</string>
     <string name="set_a_mark_playing_expl">▶ przed nazwą odtwarzanego kanału, aby łatwo go znaleźć po przewinięciu przewodnika</string>
+    <string name="set_a_playlist_guide">Nazwa playlisty w przewodniku</string>
+    <string name="set_a_playlist_guide_expl">Pokazuje obok zegara, z której playlisty jest przewodnik</string>
+    <string name="set_a_rail_docked">Kategorie zawsze po lewej</string>
+    <string name="set_a_rail_docked_expl">Lista kategorii jest zawsze widoczna obok przewodnika; Lewo z pierwszej kolumny przechodzi do niej</string>
+    <string name="set_a_playlist_player">Nazwa playlisty w odtwarzaczu</string>
+    <string name="set_a_playlist_player_expl">Pokazuje nad nazwą kanału, z której playlisty jest odtwarzany kanał</string>
+    <string name="set_a_account">Konto</string>
+    <string name="set_a_account_unavailable">Dostawca nie odpowiedział. OK próbuje ponownie.</string>
+    <string name="set_a_account_expires">Wygasa %1$s</string>
+    <string name="set_a_account_no_expiry">Brak daty wygaśnięcia</string>
+    <string name="set_a_account_connections">Połączenia w użyciu: %1$d z %2$d</string>
+    <string name="set_a_time_offset_all">Przesunięcie czasu: wszystkie przewodniki</string>
+    <string name="set_a_time_offset_all_expl">Ustawia to samo przesunięcie dla wszystkich źródeł poniżej. Kanał z własnym przesunięciem je zachowuje</string>
+    <string name="set_a_logo_size">Rozmiar logo kanału</string>
+    <string name="set_a_logo_size_expl">Logo w nagłówku przewodnika i w informacjach na pełnym ekranie. Średni nagłówek pokazuje każdy rozmiar nieco mniejszy; mały pozostaje przy Średnim</string>
 </resources>

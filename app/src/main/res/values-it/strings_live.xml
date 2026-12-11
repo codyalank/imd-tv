@@ -42,6 +42,8 @@
     <string name="live_menu_keep_it">Mantieni</string>
     <string name="live_menu_move">Sposta</string>
     <string name="live_menu_sort_by">Ordina per…</string>
+    <string name="live_menu_copy_to">Copia canali in</string>
+    <string name="live_menu_copy_to_title">Copia %1$s in</string>
     <string name="live_menu_sort_playlist">Playlist</string>
     <string name="live_menu_sort_az_switch">A–Z</string>
     <string name="live_menu_sort_manual">Manuale</string>
@@ -56,6 +58,7 @@
     <string name="live_menu_no_past">Nessun programma passato nella guida</string>
     <string name="live_menu_pick_day">Scegli un giorno · %1$s</string>
     <string name="live_menu_record">Registra</string>
+    <string name="live_menu_name_guide">Usa il nome del canale come guida</string>
     <string name="live_menu_record_later">Registra un programma successivo</string>
     <string name="live_menu_record_now">Registra ora</string>
     <string name="live_menu_remind">Ricordamelo</string>
@@ -146,4 +149,16 @@
     <string name="crash_title">IMD TV si è arrestata all\'avvio. Copia i dettagli qui sotto in una segnalazione su GitHub.</string>
     <string name="crash_copy">Copia</string>
     <string name="crash_open_anyway">Apri comunque</string>
+    <string name="live_picker_now">Ora: %1$s</string>
+    <string name="multi_layout_pip">Disposizione: picture in picture</string>
+    <string name="multi_layout_grid">Disposizione: riquadri</string>
+    <string name="multi_make_main">Usa come immagine principale</string>
+    <string name="live_paused">In pausa</string>
+    <string name="live_shift_pause">Pausa</string>
+    <string name="live_shift_play">Riproduci</string>
+    <string name="live_shift_back">Riavvolgi</string>
+    <string name="live_shift_forward">Avanti veloce</string>
+    <string name="live_no_channels">Questa playlist non ha canali live. Controllala in Impostazioni › Playlist.</string>
+    <string name="live_guide_waiting">"  L\'aggiornamento della guida attende una connessione a internet"</string>
+    <string name="live_guide_retry">"  Aggiornamento della guida non riuscito; nuovo tentativo alle %1$s"</string>
 </resources>

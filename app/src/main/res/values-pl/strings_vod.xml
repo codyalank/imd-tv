@@ -120,6 +120,11 @@
     </plurals>
     <string name="vod_rec_status_scheduled">Zaplanowane</string>
     <string name="vod_rec_status_recording">Nagrywanie · koniec %1$s</string>
+    <string name="vod_rec_status_saving">Zapisywanie z catch-up · %1$s</string>
+    <string name="vod_rec_resume_q">Pobieranie %1$s zostało przerwane. Wznowić?</string>
+    <string name="vod_rec_resume">Wznów pobieranie</string>
+    <string name="vod_rec_not_now">Nie teraz</string>
+    <string name="vod_rec_reason_cant_resume">Zatrzymano — dostawca nie może wznowić tego pobierania</string>
     <string name="vod_rec_status_stopped">Zatrzymane</string>
     <string name="vod_rec_status_failed">Nie powiodło się</string>
     <string name="vod_rec_reason_app_closed">Zatrzymane — aplikacja została zamknięta</string>
@@ -197,4 +202,7 @@
     <string name="vod_search_no_programmes">Nie znaleziono programów</string>
     <string name="vod_search_on_now">Teraz</string>
     <string name="vod_stremio_no_stream">Brak strumienia do odtworzenia: dodatki tego tytułu oferują tylko torrenty albo nic</string>
+    <string name="vod_external_none">Żadna aplikacja na tym urządzeniu nie może tego odtworzyć</string>
+    <string name="vod_skip_intro">Pomiń czołówkę</string>
+    <string name="vod_next_episode">Następny odcinek</string>
 </resources>

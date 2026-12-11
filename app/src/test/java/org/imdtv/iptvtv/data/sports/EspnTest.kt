@@ -25,6 +25,7 @@ class EspnTest {
         val cricket = parseCricket(fx("cricket-header.json"), leagueById("cricket/header")!!)
         assertTrue(cricket.isNotEmpty())
         assertTrue(cricket.any { it.state == GameState.POST && it.home.score != null })
+        assertTrue(cricket.all { it.series?.toIntOrNull() != null }) // the match page 404s on "header" (#70)
     }
 
     @Test fun badShapesDropGamesNotTheScreen() {
@@ -225,9 +226,143 @@ class EspnTest {
         assertEquals(0, golfMatch("Live Golf: CME Group Tour Championship", r))
         assertEquals(1, golfMatch("LPGA Tour Golf highlights", r))
         assertEquals(null, golfMatch("CME Group news", r))
+        val cup = Race("NASCAR Cup Series at Miami", RaceSession.RACE, setOf("miami"), emptyList())
+        assertEquals(0, nascarMatch("NASCAR Cup Series: Miami", cup))
+        assertEquals(1, nascarMatch("Live NASCAR", cup))
+        assertEquals(null, nascarMatch("NASCAR Truck Series: Miami", cup))
+        assertEquals(null, nascarMatch("Miami Dolphins", cup))
+        assertEquals("racing", leagueById("nascar/nascar-premier")!!.sport.path)
+        assertEquals(Sport.entries.size, Sport.entries.map { it.key }.toSet().size)
         val fights = parseFights(fx("scoreboard-ufc.json"), leagueById("mma/ufc")!!)
         assertEquals(14, fights.size)
         assertTrue(fights.all { it.home.name.isNotEmpty() && it.away.name.isNotEmpty() && it.home.logo != null })
         assertEquals("UFC Fight Night: Adesanya vs Magomedov", fights.first().leagueName)
     }
+
+    /** Shapes as TheSportsDB returned them (2026-11-30), trimmed. */
+    @Test fun sportsDbEventsBecomeGames() { // #68
+        fun day(id: String, e: String, now: String) = parseSportsDb(kotlinx.serialization.json.Json.parseToJsonElement("""{"events":[$e]}"""), leagueById(id)!!, java.time.Instant.parse(now).toEpochMilli())
+        val gp = day("motorsport/4407", """{"idEvent":"1","strEvent":"Valencia GP","strTimestamp":"2026-11-29T13:00:00","strTime":"13:00:00","strStatus":"FT","strVenue":"Circuit Ricardo Tormo",
+            "strHomeTeam":null,"strResult":"1\t/Raul Fernandez\t\t/Trackhouse\t/40:46.900\r\n2\t/Marc Marquez\t/Ducati"}""", "2026-11-29T18:00:00Z").single()
+        assertEquals(GameState.POST, gp.state)
+        assertEquals(listOf("Raul Fernandez", "Marc Marquez"), gp.race!!.order.map { it.name })
+        assertEquals(0, sdbMatch("MotoGP: Valencia", gp)); assertEquals(1, sdbMatch("Moto GP review", gp)); assertEquals(null, sdbMatch("Valencia v Betis", gp))
+        val ball = """{"idEvent":"2","strEvent":"A vs B","strTimestamp":"2026-12-06T15:00:00","strTime":"15:00:00","strStatus":"NS","strHomeTeam":"TBV Lemgo","strAwayTeam":"Bergischer HC","idHomeTeam":"7","idAwayTeam":"8","intHomeScore":null}"""
+        assertEquals(listOf(GameState.PRE, GameState.IN, GameState.POST), listOf("14:00", "15:30", "20:00").map { day("handball/4533", ball, "2026-12-06T$it:00Z").single().state })
+        val gaa = day("gaelic/5564", """{"idEvent":"3","strEvent":"x","strTimestamp":"2026-07-26T14:30:00","strTime":"14:30:00","strStatus":"FT","strHomeTeam":"Kerry GAA Football","strAwayTeam":"Mayo GAA Football","intHomeScore":"1","intAwayScore":"1"}""", "2026-07-27T00:00:00Z").single()
+        assertEquals("Kerry", gaa.home.name); assertEquals(null, gaa.home.score) // goals without points
+        val fight = day("boxing/4445", """{"idEvent":"4","strEvent":"Conah Walker vs Alexis Rocha","strTimestamp":"2026-12-05T00:00:00","strTime":"00:00:00","strStatus":null,"strHomeTeam":null}""", "2026-12-05T12:00:00Z").single()
+        assertEquals("Conah Walker" to "Alexis Rocha", fight.home.name to fight.away.name)
+        assertEquals(false, fight.timed); assertEquals(GameState.PRE, fight.state)
+        assertEquals(emptyList<Game>(), parseSportsDb(kotlinx.serialization.json.Json.parseToJsonElement("""{"events":null}"""), leagueById("darts/4554")!!))
+    }
+
+    @Test fun cricketScoreSplitsFromItsOvers() { // #70
+        fun side(score: String?) = Side("1", "A", "A", "A", null, score)
+        assertEquals("78", side("78 (23.2/50 ov, target 224)").shortScore)
+        assertEquals("23.2/50 ov, target 224", side("78 (23.2/50 ov, target 224)").overs)
+        assertEquals("250 & 123/3", side("250 & 123/3").shortScore)
+        assertEquals("", side("2").overs)
+        assertEquals("", side(null).shortScore)
+    }
+
+    @Test fun aTestMatchStaysOnTodayWhileItIsPlayed() { // #68
+        val day = java.time.LocalDate.of(2026, 11, 27); val utc = java.time.ZoneOffset.UTC
+        fun on(state: GameState, d: java.time.LocalDate, today: java.time.LocalDate) = cricketOn(
+            parseCricket(fx("cricket-header.json"), leagueById("cricket/header")!!).first()
+                .copy(start = day.atTime(5, 0).toInstant(utc).toEpochMilli(), state = state), d, today, utc)
+        assertTrue(on(GameState.PRE, day, day))
+        assertTrue(on(GameState.IN, day.plusDays(3), day.plusDays(3)))
+        assertFalse(on(GameState.IN, day.plusDays(4), day.plusDays(3))) // not tomorrow
+        assertFalse(on(GameState.POST, day.plusDays(3), day.plusDays(3)))
+    }
+
+    @Test fun theSportsDbLimit() {
+        val l = RequestLimit(max = 3, windowMs = 60_000)
+        assertTrue((0..2).all { l.take(1_000L * it) })
+        assertFalse(l.take(3_000))
+        assertEquals(60_001, l.until)
+        assertFalse(l.take(59_000))
+        assertTrue(l.take(60_500)) // the first is a minute old
+        assertFalse(l.take(60_600))
+        l.refused(100_000, 120)
+        assertFalse(l.take(219_000))
+        assertTrue(l.take(220_000))
+    }
+
+    private fun js(s: String) = Json.parseToJsonElement(s)
+    private fun at(iso: String, state: GameState = GameState.PRE, detail: String = "") = Side("1", "A", "A", "A", null, null)
+        .let { Game(iso, leagueById("handball/4533")!!, "X", null, java.time.Instant.parse(iso).toEpochMilli(), state, detail, it, it, emptyList()) }
+
+    @Test fun tennisIsTheToursSinglesOfTheDay() {
+        val utc = java.time.ZoneOffset.UTC; val d = java.time.LocalDate.of(2026, 9, 1)
+        val men = parseTennis(fx("scoreboard-tennis.json"), leagueById("tennis/atp")!!, d, utc)
+        val women = parseTennis(fx("scoreboard-tennis.json"), leagueById("tennis/wta")!!, d, utc)
+        assertEquals(3, men.size); assertEquals(3, women.size)
+        assertTrue(men.none { m -> women.any { it.id == m.id } })
+        assertTrue(men.all { it.state == GameState.POST && it.home.logo != null && it.detail.matches(Regex("(\\d+-\\d+ ?)+")) && maxOf(it.home.score!!.toInt(), it.away.score!!.toInt()) >= 2 })
+        assertEquals("US Open · ATP", men.first().leagueName)
+        assertEquals(emptyList<Game>(), parseTennis(fx("scoreboard-tennis.json"), leagueById("tennis/atp")!!, d.plusDays(1), utc))
+        assertEquals(0, tennisMatch("${men[0].home.name} v ${men[0].away.name}", men[0]))
+        assertEquals(1, tennisMatch("Live Tennis: US Open", men[0])); assertEquals(null, tennisMatch("US Open golf", men[0]))
+    }
+
+    @Test fun aFullSportsDbDayAsksForItsRounds() {
+        fun day(vararg rounds: String) = js("""{"events":[${rounds.joinToString(",") { """{"intRound":"$it","strSeason":"2026"}""" }}]}""")
+        assertEquals(listOf("15" to "2026"), sdbRounds(day("15", "15", "15")))
+        assertEquals(emptyList<Any>(), sdbRounds(day("15", "15")))           // not full
+        assertTrue(roundPerEvent(sdbRounds(day("121", "122", "123"))))       // boxing: a round per card
+        assertFalse(roundPerEvent(sdbRounds(day("15", "15", "15"))))
+        assertEquals(emptyList<Any>(), sdbRounds(day("0", "0", "0")))
+        assertEquals(emptyList<Any>(), sdbRounds(js("""{"events":null}""")))
+    }
+
+    @Test fun sportsDbNextEventRulesDaysOut() {
+        val d = java.time.LocalDate.of(2026, 12, 5)
+        assertFalse(sdbMayPlay(js("""{"events":null}"""), d))
+        assertFalse(sdbMayPlay(js("""{"events":[{"dateEvent":"2027-03-06"}]}"""), d))
+        assertTrue(sdbMayPlay(js("""{"events":[{"dateEvent":"2026-12-07"}]}"""), d)) // its practice may be on the 5th
+        assertTrue(sdbMayPlay(js("""{"events":[{"dateEvent":"2026-12-03"}]}"""), d))
+        assertTrue(sdbMayPlay(js("""{"events":[{"dateEvent":null}]}"""), d))
+    }
+
+    @Test fun sportsDbDaysKeepUnlessAScoreIsToCome() {
+        val t = java.time.LocalDate.of(2026, 12, 5); val h = 3_600_000L
+        assertEquals(0L, sdbMaxAge(null, t, t))
+        assertEquals(6 * h, sdbMaxAge(emptyList(), t, t))
+        assertEquals(h / 2, sdbMaxAge(listOf(at("2026-12-05T15:00:00Z")), t, t))
+        assertEquals(h / 2, sdbMaxAge(listOf(at("2026-12-05T15:00:00Z", GameState.POST)), t, t)) // over by the clock, no result yet
+        assertEquals(6 * h, sdbMaxAge(listOf(at("2026-12-05T15:00:00Z", GameState.POST, "FT")), t, t))
+        assertEquals(6 * h, sdbMaxAge(listOf(at("2026-12-06T15:00:00Z")), t.plusDays(1), t))
+        assertEquals(Long.MAX_VALUE, sdbMaxAge(emptyList(), t.minusDays(2), t))
+    }
+
+    @Test fun gamesAfterMidnightAreInEspnsDayBefore() {
+        assertTrue(startsTheDayBefore(leagueById("basketball/nba")!!, 0)); assertTrue(startsTheDayBefore(leagueById("soccer/usa.1")!!, 0))
+        assertFalse(startsTheDayBefore(leagueById("soccer/eng.1")!!, 0)); assertTrue(startsTheDayBefore(leagueById("soccer/eng.1")!!, 10))
+        assertFalse(startsTheDayBefore(leagueById("tennis/atp")!!, 10)); assertFalse(startsTheDayBefore(leagueById("handball/4533")!!, 10))
+        val now = java.time.Instant.parse("2026-12-05T00:40:00Z").toEpochMilli()
+        assertEquals(0L, spillMaxAge(listOf(at("2026-12-05T00:30:00Z", GameState.IN)), now))
+        assertEquals(0L, spillMaxAge(listOf(at("2026-12-05T00:41:00Z")), now))
+        assertEquals(30 * 60_000L, spillMaxAge(listOf(at("2026-12-05T03:00:00Z")), now))
+        assertEquals(6 * 3_600_000L, spillMaxAge(listOf(at("2026-12-05T00:10:00Z", GameState.POST)), now))
+    }
+
+    @Test fun leaguesAreUniqueAndEveryRegionHasAName() {
+        assertEquals(LEAGUES.size, LEAGUES.map { it.id }.toSet().size)
+        // The team picker and the tables list them without their country.
+        assertEquals(emptyList<String>(), LEAGUES.groupBy { it.sport to it.name }.filter { it.value.size > 1 }.map { it.key.second })
+        val named = setOf(Region.NONE, Region.ENGLAND, Region.SCOTLAND, Region.EUROPE, Region.ASIA, Region.INTERNATIONAL)
+        assertTrue(Region.entries.all { it in named || it.country != null })
+    }
+
+    @Test fun cricketPanelLeavesYouthAndClubsOut() {
+        val games = parseCricketPanel(fx("cricket-panel.json"), leagueById("cricket/header")!!)
+        assertEquals(listOf("Namibia", "South Africa", "Baroda"), games.map { it.home.name }) // internationals first
+        assertEquals("21320", games.first().series)
+        assertEquals("ICC Cricket World Cup Qualifier Play-off", games.first().leagueName)
+    }
+
+    @Test fun onlySomeSportsKickOff() =
+        assertEquals(listOf(Sport.FOOTBALL, Sport.AMERICAN_FOOTBALL, Sport.RUGBY, Sport.RUGBY_LEAGUE), Sport.entries.filter(::kicksOff))
 }

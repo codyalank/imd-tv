@@ -124,6 +124,8 @@ fun HouseScreen(session: HouseSession, onLeave: () -> Unit) {
             factory = { ctx -> PlayerView(ctx).apply {
                 useController = false
                 isFocusable = false
+                // A House screen is always-on TV: without this Fire OS sleeps after its screen timeout (30 min).
+                keepScreenOn = true
                 resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                 setShutterBackgroundColor(android.graphics.Color.BLACK)
             } },

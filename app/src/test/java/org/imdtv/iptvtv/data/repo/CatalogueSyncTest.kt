@@ -37,6 +37,15 @@ class CatalogueSyncTest {
     @Before fun setUp() { db = inMemoryDb(); sync = CatalogueSync(db) }
     @After fun tearDown() { db.close() }
 
+    @Test fun stagesAreReportedInOrder() = kotlinx.coroutines.test.runTest {
+        val p = db.insertTestProvider()
+        val stages = ArrayList<SyncStage>()
+        val src = FakeSource(liveCats = listOf(live("5", "UK")), channels = listOf(channel("a", "A"), channel("b", "B")))
+        sync.sync(p, src, loads = { it != Kind.SERIES }, onStage = { stages += it })
+        assertEquals(listOf(SyncStage.Connecting, SyncStage.Loading(Kind.LIVE), SyncStage.Loading(Kind.LIVE, 2, 2), SyncStage.Loaded(Kind.LIVE, 2),
+            SyncStage.Loading(Kind.MOVIE), SyncStage.Loaded(Kind.MOVIE, 0), SyncStage.Loaded(Kind.SERIES, null)), stages)
+    }
+
     private suspend fun liveCat(p: Long, remoteId: String) =
         db.categoryDao().byRemoteIds(p, Kind.LIVE).single { it.remoteId == remoteId }
 

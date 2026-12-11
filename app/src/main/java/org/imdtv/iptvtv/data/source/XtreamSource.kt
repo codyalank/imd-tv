@@ -73,6 +73,8 @@ class XtreamSource(
                     throw XtreamAuthException("Login rejected by server (HTTP ${resp.code})", R.string.set_b_xt_rejected, listOf(resp.code))
                 }
                 if (!resp.isSuccessful) { logRefusal(url, req, resp); throw UiIOException("Xtream request failed: HTTP ${resp.code} ${resp.message}", R.string.set_b_xt_request_failed, listOf(resp.code, resp.message)) }
+                // A web page (wrong address, or a network/provider block page) instead of JSON: say so, not "unexpected JSON token".
+                if (firstNonBlankByte(resp.body!!.source()) == '<'.code.toByte()) { logRefusal(url, req, resp); throw webPage() }
                 read(resp.body!!.source())
             }
         }
@@ -102,15 +104,20 @@ class XtreamSource(
         authenticated = true
     }
 
-    /** The login's stream limit (user_info.max_connections); null when unknown, 0 or the call fails. */
-    suspend fun maxConnections(): Int? = try {
-        json.decodeFromString(XAuthResponse.serializer(), get(null)).userInfo?.maxConnections?.takeIf { it > 0 }
+    /** The login's user_info (status, expiry, connections); null when the call fails. */
+    suspend fun account(): XUserInfo? = try { json.decodeFromString(XAuthResponse.serializer(), get(null)).userInfo
     } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
+
+    /** The login's stream limit (user_info.max_connections); null when unknown, 0 or the call fails. */
+    suspend fun maxConnections(): Int? = account()?.maxConnections?.takeIf { it > 0 }
 
     /** The server's time zone (server_info.timezone), which catch-up start times are in; null when unknown or the call fails. */
     suspend fun serverTimeZone(): java.util.TimeZone? = try {
-        json.decodeFromString(XAuthResponse.serializer(), get(null)).serverInfo?.timezone
-            ?.takeIf { it in java.util.TimeZone.getAvailableIDs() }?.let(java.util.TimeZone::getTimeZone)
+        json.decodeFromString(XAuthResponse.serializer(), get(null)).serverInfo?.let { i ->
+            serverZone(i.timezone, i.timeNow, i.timestampNow?.toLongOrNull()).also {
+                android.util.Log.i("Xtream", "server time zone ${i.timezone}, clock ${i.timeNow} at ${i.timestampNow}: using ${it?.id} (${it?.rawOffset?.div(60_000)} min)")
+            }
+        }
     } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
 
     private suspend fun <T> call(action: String, strategy: DeserializationStrategy<T>, vararg params: Pair<String, String>): T {
@@ -153,7 +160,10 @@ class XtreamSource(
     private val liveExt get() = if (streamFormat == StreamFormat.HLS) "m3u8" else "ts"
 
     override suspend fun liveChannels() =
-        list("get_live_streams", XLiveStream.serializer()).mapNotNull { s ->
+        list("get_live_streams", XLiveStream.serializer()).also { all ->
+            val archive = all.filter { it.tvArchive == 1 }
+            android.util.Log.i("Xtream", "${all.size} live channels, ${archive.size} with catch-up (${archive.count { (it.tvArchiveDuration ?: 0) <= 0 }} without a length)")
+        }.mapNotNull { s ->
             val id = s.streamId ?: return@mapNotNull null
             Channel(
                 remoteId = id,
@@ -163,7 +173,8 @@ class XtreamSource(
                 number = s.num,
                 tvgId = s.epgChannelId,
                 streamUrl = streamUrl("live", "$id.$liveExt"),
-                archiveDays = s.tvArchiveDuration?.takeIf { s.tvArchive == 1 && it > 0 },
+                // Archive on with no length (#75): offered for a week, as for an M3U channel that doesn't say.
+                archiveDays = if (s.tvArchive == 1) s.tvArchiveDuration?.takeIf { it > 0 } ?: 7 else null,
             )
         }
 

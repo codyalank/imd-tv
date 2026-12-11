@@ -1,5 +1,6 @@
 package org.imdtv.iptvtv.data.backup
 
+import org.imdtv.iptvtv.data.repo.SyncStage
 import org.imdtv.iptvtv.data.security.Login
 import org.imdtv.iptvtv.data.security.m3uBackupUrl
 import org.imdtv.iptvtv.data.security.m3uLogin
@@ -21,6 +22,9 @@ import org.imdtv.iptvtv.data.settings.SettingsRepository
 
 /** [applied]/[skipped] count categories, group members and favourites; skipped = remoteId no longer in the playlist. */
 data class RestoreResult(val applied: Int, val skipped: Int)
+
+/** [failed]: playlists not restored, each with why. */
+class BackupResult(val applied: Int, val skipped: Int, val failed: List<String>)
 
 /**
  * [added]: new playlists' ids (they need a guide import); [failed]: playlists that couldn't be downloaded, with why;
@@ -100,8 +104,36 @@ class BackupRepository(
      * Finds the playlist by (type, url) or adds it, sets the login and name strip, replaces its own EPG sources,
      * syncs, then applies categories, groups and favourites by remoteId. Throws what the sync throws.
      */
-    suspend fun restorePlaylist(b: BPlaylist, username: String?, password: String?, onProgress: (String) -> Unit): RestoreResult =
-        put(b, username, password, mirror = false, onProgress).second
+    suspend fun restorePlaylist(b: BPlaylist, username: String?, password: String?, onStage: (SyncStage) -> Unit = {}, onProgress: (String) -> Unit): RestoreResult =
+        put(b, username, password, mirror = false, onStage, onProgress).second
+
+    /** Every playlist of [b] (one that needs a login and has none, here or in [logins] by index, is left out), then its settings. One that fails is named by [message]. */
+    suspend fun restore(
+        b: Backup, logins: Map<Int, Pair<String, String>>, hasLogin: (BPlaylist) -> Boolean, message: (Exception) -> String,
+        onPlaylist: (BPlaylist) -> Unit = {}, onStage: (SyncStage) -> Unit = {}, onProgress: (BPlaylist, String) -> Unit = { _, _ -> }, after: suspend (Long) -> Unit = {},
+    ): BackupResult {
+        var applied = 0
+        var skipped = 0
+        val failed = mutableListOf<String>()
+        b.playlists.forEachIndexed { i, pl ->
+            val login = logins[i]
+            if (needsLogin(pl) && login == null && !hasLogin(pl)) return@forEachIndexed
+            onPlaylist(pl)
+            try {
+                val r = restorePlaylist(pl, login?.first, login?.second, onStage) { onProgress(pl, it) }
+                db.providerDao().all().find { it.url == pl.url && it.type.name == pl.type }?.let { after(it.id) }
+                applied += r.applied; skipped += r.skipped
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                failed += "${pl.name} (${message(e)})"
+            }
+        }
+        restoreSettings(b.settings)
+        // The first one added is in use, and may be one the backup has switched off.
+        val all = db.providerDao().all()
+        if (all.find { it.id == providers.activeProviderId.first() }?.enabled == false) all.filter { it.enabled }.minByOrNull { it.type.mediaServer }?.let { providers.setActive(it.id) }
+        return BackupResult(applied, skipped, failed)
+    }
 
     /** The backup plus each playlist's login (M3U: the one in its address), for a sync follower. */
     suspend fun syncSnapshot(): org.imdtv.iptvtv.data.sync.SyncSnapshot {
@@ -122,13 +154,14 @@ class BackupRepository(
      * favourites, groups and channel order are replaced, not merged; playlists [s] lacks are removed. A playlist that
      * can't be downloaded here (e.g. a localhost address) is left out and named in [MirrorResult.failed]; the rest go on.
      */
-    suspend fun mirror(s: org.imdtv.iptvtv.data.sync.SyncSnapshot, onProgress: (String) -> Unit): MirrorResult {
+    suspend fun mirror(s: org.imdtv.iptvtv.data.sync.SyncSnapshot, onPlaylist: (BPlaylist) -> Unit = {}, onStage: (SyncStage) -> Unit = {}, onProgress: (String) -> Unit): MirrorResult {
         val before = db.providerDao().ids().toSet()
         val failed = mutableListOf<String>()
         val guideBefore = guideInputs()
         val wasActive = providers.activeProviderId.first()
         val ids = s.backup.playlists.mapIndexedNotNull { i, b ->
-            try { s.logins.getOrNull(i).let { i to put(b, it?.username, it?.password, mirror = true, onProgress).first } }
+            onPlaylist(b)
+            try { s.logins.getOrNull(i).let { i to put(b, it?.username, it?.password, mirror = true, onStage, onProgress).first } }
             catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 failed += "${b.name} (${e.message ?: e::class.simpleName})"; null
@@ -146,7 +179,7 @@ class BackupRepository(
     private suspend fun guideInputs(): List<Any> = settings.settings.first().let { listOf(it.guideOrder, it.borrowSiblingGuide, it.guidesOff) } +
         db.providerDao().ids().map { id -> id to db.epgDao().sources(id).map { it.url to it.priority }.sortedBy { it.first } }
 
-    private suspend fun put(b: BPlaylist, username: String?, password: String?, mirror: Boolean, onProgress: (String) -> Unit): Pair<Long, RestoreResult> {
+    private suspend fun put(b: BPlaylist, username: String?, password: String?, mirror: Boolean, onStage: (SyncStage) -> Unit, onProgress: (String) -> Unit): Pair<Long, RestoreResult> {
         val type = ProviderType.entries.find { it.name == b.type } ?: throw BackupException("Unknown playlist type ${b.type}")
         val format = StreamFormat.entries.find { it.name == b.streamFormat } ?: StreamFormat.TS
         val existing = db.providerDao().all().find { it.type == type && (it.url == b.url || m3uBackupUrl(it.url) == b.url) }
@@ -168,7 +201,7 @@ class BackupRepository(
         db.providerDao().setContentOff(id, b.contentOff) // before the sync below, which follows it
         db.providerDao().setEnabled(id, b.enabled)
         restoreEpgSources(id, b.epgSources)
-        if (!mirror || existing?.lastSync == null || existing.contentOff != b.contentOff) providers.syncNow(id, onProgress)
+        if (!mirror || existing?.lastSync == null || existing.contentOff != b.contentOff) providers.syncNow(id, onStage, onProgress)
         return id to db.withTransaction {
             if (mirror) {
                 db.favouriteDao().deleteForProvider(id)

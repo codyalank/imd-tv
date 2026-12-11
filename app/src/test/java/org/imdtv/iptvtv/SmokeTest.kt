@@ -6,6 +6,6 @@ import org.junit.Test
 class SmokeTest {
     @Test
     fun applicationIdIsCorrect() {
-        assertEquals("org.imdtv.iptvtv", BuildConfig.APPLICATION_ID)
+        assertEquals("net.codylab.housetv", BuildConfig.APPLICATION_ID) // House TV id
     }
 }

@@ -273,12 +273,40 @@ class VodViewModel(private val app: Application) : AndroidViewModel(app) {
     }
     fun learnedHeight(item: VodItem): Int? = learnedHeights.value[heightKey(item)]
     private var learn: kotlinx.coroutines.Job? = null
+    /** #71: the link playing and where its intro is. */
+    val intro = MutableStateFlow<Pair<String, LongRange>?>(null)
+    private var introJob: kotlinx.coroutines.Job? = null
+    /** The episode started last: its link, series and remoteId. */
+    private var playing: Triple<String, VodItem, String>? = null
+
+    /** #71: the episode at [url] ended: starts the one after it and returns (series, episode); null = off, the last one, or not an episode. */
+    /** [pressed]: the Next episode button, which works with Auto-play off too. */
+    fun playNext(url: String, pressed: Boolean = false): Pair<VodItem, org.imdtv.iptvtv.data.model.Episode>? {
+        if (!pressed && (!autoplayNext.value || url == stayedOn)) return null
+        val (_, item, id) = playing?.takeIf { it.first == url } ?: return null
+        val next = nextAfter(url) ?: return null
+        stayedOn = null
+        c.watchProgress.save() // the one that ended counts as watched before the player moves on
+        play(next.streamUrl, item, next.remoteId)
+        return item to next
+    }
+
+    /** The episode after the one playing from [url]; null = the last one, or not an episode. */
+    fun nextAfter(url: String?): org.imdtv.iptvtv.data.model.Episode? = playing?.takeIf { it.first == url }
+        ?.let { (_, item, id) -> org.imdtv.iptvtv.player.episodeAfter(details.value[item.id]?.episodes.orEmpty(), id) }
+
+    /** Back on the Next episode button: this episode ends without starting the next. */
+    fun stayOn(url: String) { stayedOn = url }
+    private var stayedOn: String? = null
+
+    val autoplayNext = c.settings.settings.map { it.autoplayNext }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     /**
      * Plays [url] from [startMs]; for [item] (the movie, or the series [episode] belongs to: its remoteId) remembers
-     * the picture height once known, and where it's left (see WatchProgress).
+     * the picture height once known, and where it's left (see WatchProgress). [external]: the title, to open it in another
+     * player app instead (its position isn't known afterwards, so nothing is remembered).
      */
-    fun play(url: String, item: VodItem? = null, episode: String = "", startMs: Long = 0) {
+    fun play(url: String, item: VodItem? = null, episode: String = "", startMs: Long = 0, external: String? = null) {
         viewModelScope.launch {
             val p = item?.let { providerOf(it) } ?: provider.value
             // Parental controls: a locked category's titles need the PIN. shortcut: no VOD age ratings (list APIs carry none), add them if a provider field proves reliable.
@@ -291,6 +319,13 @@ class VodViewModel(private val app: Application) : AndroidViewModel(app) {
                 runCatching { (source(p) as? org.imdtv.iptvtv.data.source.StremioSource)?.stream(url) }.getOrNull()
                     ?: return@launch run { android.widget.Toast.makeText(app, R.string.vod_stremio_no_stream, android.widget.Toast.LENGTH_LONG).show() }
             } else url
+            if (external != null) {
+                val link = if (org.imdtv.iptvtv.data.source.isStalkerLink(real)) runCatching { c.stalkerLinks.resolve(real) }.getOrNull() else real
+                val opened = link != null && org.imdtv.iptvtv.player.canOpenExternally(link) &&
+                    org.imdtv.iptvtv.player.openExternally(app, org.imdtv.iptvtv.data.source.streamRequest(link, p?.userAgent, p?.login()), external, startMs)
+                if (!opened) android.widget.Toast.makeText(app, R.string.vod_external_none, android.widget.Toast.LENGTH_LONG).show()
+                return@launch
+            }
             // #47: Plex keeps sidecar subtitles as separate streams; a failed lookup just plays without them.
             val subs = if (p?.type == org.imdtv.iptvtv.data.db.ProviderType.PLEX && item != null)
                 runCatching { source(p).subtitles(episode.ifEmpty { item.remoteId }) }.getOrDefault(emptyList()) else emptyList()
@@ -305,50 +340,96 @@ class VodViewModel(private val app: Application) : AndroidViewModel(app) {
     val houseOn: Boolean get() = c.housePrefs.enabled
     /** What [startPlay] last played: the player menu's Play everywhere sends it with the current position. */
     private var lastPlayed: Triple<VodItem, String, String>? = null // item, episode, title
+    private var lastSeason: Int? = null
+    private var lastNumber: Int? = null
 
-    /** Stremio ids the relay understands ("tt…", "tt…:s:e"), else null (titles fall back to [title]). */
-    private fun relayIds(url: String, item: VodItem, episode: String): Pair<String, String?> {
-        val type = if (item.kind == Kind.SERIES) "series" else "movie"
-        if (!url.startsWith(org.imdtv.iptvtv.data.source.STREMIO_PLAY)) return type to null
-        val id = url.removePrefix(org.imdtv.iptvtv.data.source.STREMIO_PLAY).substringAfter('/')
-        return type to id.takeIf { it.startsWith("tt") }
+    /** The Play everywhere picker (over every screen): which copy, then subtitles. */
+    sealed interface HousePick {
+        val title: String
+        data class Loading(override val title: String) : HousePick
+        data class Streams(override val title: String, val options: List<Pair<String, () -> Unit>>) : HousePick
+        data class Captions(override val title: String, val go: (String) -> Unit) : HousePick
+    }
+    val housePick = MutableStateFlow<HousePick?>(null)
+
+    /** "Ocean's Thirteen - 2007", "Ocean's Thirteen (2007) [4K]" → ("Ocean's Thirteen", 2007). */
+    private fun cleanTitle(name: String, year: Int?): Pair<String, Int?> {
+        val y = year ?: Regex("""(19|20)\d{2}""").findAll(name).lastOrNull()?.value?.toInt()
+        val n = name.replace(Regex("""\s*[\[(].*?[\])]"""), "").replace(Regex("""\s*[-|:]\s*(19|20)\d{2}\s*$"""), "")
+            .replace(Regex("""^[A-Z]{2,3}\s*[|:-]\s*"""), "").trim()
+        return n to y
     }
 
-    /** Detail screen: resolve [url] as Play would (PIN, Stremio's first source, login), then hand it to the relay. */
-    fun playEverywhere(url: String, item: VodItem, title: String, episode: String = "", startMs: Long = 0) {
+    /** The relay's id for [item] (Stremio items carry it; others are looked up by name + year), episodes "id:s:e". */
+    private suspend fun relayId(relay: org.imdtv.iptvtv.house.RelayClient, url: String, item: VodItem, season: Int?, number: Int?): String? {
+        val type = if (item.kind == Kind.SERIES) "series" else "movie"
+        val own = url.takeIf { it.startsWith(org.imdtv.iptvtv.data.source.STREMIO_PLAY) }
+            ?.removePrefix(org.imdtv.iptvtv.data.source.STREMIO_PLAY)?.substringAfter('/')?.substringBefore(':')
+            ?: item.remoteId.takeIf { it.startsWith("tt") || it.startsWith("tmdb:") }
+        val base = own ?: run {
+            val (name, year) = cleanTitle(item.name, item.year)
+            val hits = runCatching { relay.searchTitles(name) }.getOrDefault(emptyList()).filter { it.type == type }
+            (hits.firstOrNull { year != null && it.year == year && it.name.equals(name, true) }
+                ?: hits.firstOrNull { it.name.equals(name, true) } ?: hits.firstOrNull { year != null && it.year == year })?.id
+        } ?: return null
+        return if (type == "series" && season != null && number != null) "$base:$season:$number" else base
+    }
+
+    /** Detail screen / episode menu: pick a copy (the relay's add-on list, best first, or this playlist's) and subtitles. */
+    fun playEverywhere(url: String, item: VodItem, title: String, episode: String = "", startMs: Long = 0,
+                       season: Int? = null, number: Int? = null) {
         viewModelScope.launch {
             val p = providerOf(item) ?: provider.value
             item.categoryId?.let { cat ->
                 val locked = c.settings.settings.first().let { s -> s.parentalOn && s.parentalLocked(c.db.categoryDao().get(cat)?.parentalLock == true, null) }
                 if (!c.parental.allow(locked, "v${item.kind}${item.id}", Long.MAX_VALUE, ask = true)) return@launch
             }
-            val real = if (url.startsWith(org.imdtv.iptvtv.data.source.STREMIO_PLAY) && p != null)
-                runCatching { (source(p) as? org.imdtv.iptvtv.data.source.StremioSource)?.stream(url) }.getOrNull()
-                    ?: return@launch toast(app.getString(R.string.vod_stremio_no_stream))
-            else url
-            val (type, id) = relayIds(url, item, episode)
-            send(org.imdtv.iptvtv.data.security.withLogin(real, p?.login()), type, id, title, startMs)
+            offer(item, title, url, startMs, season, number) {
+                val real = if (url.startsWith(org.imdtv.iptvtv.data.source.STREMIO_PLAY) && p != null)
+                    runCatching { (source(p) as? org.imdtv.iptvtv.data.source.StremioSource)?.stream(url) }.getOrNull() else url
+                real?.let { org.imdtv.iptvtv.data.security.withLogin(it, p?.login()) }
+            }
         }
     }
 
-    /** Player menu: what's playing here moves to every room, from where it is now. */
+    /** Player button: the same picker; this copy continues from where it is now. */
     fun playEverywhereNow() {
-        val (item, episode, title) = lastPlayed ?: return toast("Nothing to send")
+        val (item, _, title) = lastPlayed ?: return toast("Nothing to send")
         val (url, pos) = player.currentStream() ?: return toast("Nothing to send")
-        val type = if (item.kind == Kind.SERIES) "series" else "movie"
-        val id = item.streamUrl?.takeIf { it.startsWith(org.imdtv.iptvtv.data.source.STREMIO_PLAY) && item.kind == Kind.MOVIE }
-            ?.let { relayIds(it, item, episode).second } ?: episode.takeIf { it.startsWith("tt") }
-        viewModelScope.launch { send(url, type, id, title, pos) }
+        viewModelScope.launch { offer(item, title, item.streamUrl.orEmpty(), pos, lastSeason, lastNumber) { url } }
     }
 
-    private suspend fun send(url: String, type: String, id: String?, title: String, startMs: Long) {
-        if (!url.startsWith("http")) return toast("House Channel can't play this source (not a web link)")
-        toast("Starting on every TV…")
-        val err = c.house.sendMovieToHouse(url, type, id, title, startMs / 1000.0)
-        if (err != null) return toast("House Channel: $err")
-        player.stop()
-        houseSent.tryEmit(Unit)
+    private suspend fun offer(item: VodItem, title: String, url: String, startMs: Long, season: Int?, number: Int?,
+                              own: suspend () -> String?) {
+        housePick.value = HousePick.Loading(title)
+        val relay = c.house.relayClient() ?: run { housePick.value = null; return toast("House Channel: no relay set (House settings › server)") }
+        val type = if (item.kind == Kind.SERIES) "series" else "movie"
+        val id = relayId(relay, url, item, season, number)
+        val streams = id?.let { runCatching { relay.streams(type, it) }.onFailure { e -> android.util.Log.w("House", "streams: $e") }.getOrNull() }.orEmpty()
+        val pos = startMs / 1000.0
+        fun captions(go: suspend (String) -> String?) {
+            housePick.value = HousePick.Captions(title) { subs ->
+                housePick.value = null
+                viewModelScope.launch { toast("Starting on every TV…"); go(subs)?.let { toast("House Channel: $it") } ?: done() }
+            }
+        }
+        val options = streams.take(30).map { s ->
+            (s.label + if (s.ready) "  ⚡" else "") to { captions { subs -> call { relay.playStream(s.sid, pos, subs) } } }
+        } + (("This copy (" + (providerOf(item)?.name ?: "your playlist") + ")") to {
+            captions { subs ->
+                val link = own() ?: return@captions "no playable link for this copy"
+                if (!link.startsWith("http")) return@captions "House Channel can't play this source (not a web link)"
+                call { relay.playUrl(link, type, id, title, pos, subs) }
+            }
+        })
+        housePick.value = HousePick.Streams(title, options)
     }
+
+    private suspend fun call(block: suspend () -> Unit): String? = try { block(); null }
+        catch (e: org.imdtv.iptvtv.house.RelayError) { e.message ?: e.code }
+        catch (e: net.codylab.housechannel.sync.ProtocolException) { e.message }
+
+    private fun done() { player.stop(); houseSent.tryEmit(Unit) }
 
     private fun toast(msg: String) { android.widget.Toast.makeText(app, msg, android.widget.Toast.LENGTH_LONG).show() }
 
@@ -371,6 +452,14 @@ class VodViewModel(private val app: Application) : AndroidViewModel(app) {
             parallel = p?.type == org.imdtv.iptvtv.data.db.ProviderType.PLEX || p?.type == org.imdtv.iptvtv.data.db.ProviderType.JELLYFIN || p?.type == org.imdtv.iptvtv.data.db.ProviderType.EMBY)
         learn?.cancel()
         lastPlayed = item?.let { Triple(it, episode, if (episode.isEmpty()) it.name else "${it.name} · $episode") }
+        Regex(""":(\d+):(\d+)$""").find(episode).let { m -> lastSeason = m?.groupValues?.get(1)?.toInt(); lastNumber = m?.groupValues?.get(2)?.toInt() }
+        introJob?.cancel()
+        intro.value = null
+        if (p?.type?.mediaServer == true && item?.kind == Kind.SERIES && episode.isNotEmpty()) introJob = viewModelScope.launch {
+            runCatching { source(p).intro(episode) }.onFailure { Log.i("IptvVod", "No intro markers: $it") }.getOrNull()?.let { intro.value = url to it }
+        }
+        stayedOn = null
+        playing = item?.takeIf { it.kind == Kind.SERIES }?.let { Triple(url, it, episode) }
         if (item == null) return
         p?.let { c.watchProgress.start(it.id, item.kind, item.id, episode, url) }
         val key = heightKey(item)

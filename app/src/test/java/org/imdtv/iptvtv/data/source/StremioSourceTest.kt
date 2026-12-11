@@ -15,7 +15,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
+@RunWith(RobolectricTestRunner::class) // Log
 class StremioSourceTest {
     private val server = MockWebServer()
     private val json = Json { ignoreUnknownKeys = true }
@@ -61,6 +64,8 @@ class StremioSourceTest {
                         {"_id":"tt2","type":"movie","removed":false,"temp":false,"state":{"timeOffset":0,"duration":5400000}},
                         {"_id":"tt3","type":"movie","removed":true,"temp":false,"state":{"timeOffset":5000,"duration":5400000}},
                         {"_id":"tt9","type":"series","removed":true,"temp":true,"state":{"timeOffset":1200000,"duration":3400000,"video_id":"tt9:1:2","lastWatched":"2026-11-21T20:00:00.000Z"}}]}"""
+                    p == "/cm/manifest.json" -> cinemeta
+                    p == "/dir/manifest.json" -> direct
                     p == "/cm/catalog/movie/top.json" -> metas(0, 50)
                     p == "/cm/catalog/movie/top/skip=50.json" -> metas(50, 3) // short: the last page
                     p == "/cm/catalog/series/top.json" -> """{"metas":[{"id":"tt9","type":"series","name":"Show","releaseInfo":"2011–2019"}]}"""
@@ -74,6 +79,28 @@ class StremioSourceTest {
                 return MockResponse().setBody(body)
             }
         }
+    }
+
+    @Test fun addOnsByAddressNeedNoAccount() = runTest { // #42
+        start()
+        val urls = listOf("/cm/manifest.json", "/dir/manifest.json", "/gone/manifest.json").map { server.url(it).toString() }
+        val key = STREMIO_ADDONS + urls.joinToString("\n")
+        assertEquals(listOf("cinemeta", "direct"), auth().addons(key).map { it.id }) // one that doesn't answer is left out
+        val s = StremioSource(key, emptySet(), auth(), http, json)
+        assertEquals(53, s.movies().size)
+        assertEquals("https://cdn/film.mp4", s.stream("${STREMIO_PLAY}movie/tt1"))
+        assertEquals(emptyList<ResumePoint>(), s.resumePoints())
+        s.reportProgress(ProgressReport(Kind.MOVIE, "tt1", "", 900_000, 5_400_000, false, "Film", null))
+        assertTrue(puts.isEmpty() && paths.none { it.startsWith("/api/") })
+        assertTrue(runCatching { auth().addons(STREMIO_ADDONS + urls.last()) }.isFailure)
+    }
+
+    @Test fun addOnAddressesAsPeopleTypeThem() {
+        assertEquals("https://a.b/manifest.json", addonManifest("a.b"))
+        assertEquals("https://a.b/k=1/manifest.json", addonManifest("stremio://a.b/k=1/manifest.json"))
+        assertEquals("http://10.0.0.2:7000/manifest.json", addonManifest(" http://10.0.0.2:7000/ "))
+        assertEquals("https://a.b/c/manifest.json", addonManifest("https://a.b/c/configure"))
+        assertNull(addonManifest("not an address"))
     }
 
     @After fun tearDown() = server.shutdown()

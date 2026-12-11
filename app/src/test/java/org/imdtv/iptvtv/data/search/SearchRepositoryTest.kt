@@ -141,4 +141,21 @@ class SearchRepositoryTest {
         assertEquals(listOf("3", "1", "2"), repo.universal(p, emptyList(), "sky").channels.items.map { it.remoteId })
         assertEquals(listOf("1", "2", "3"), repo.universal(p, listOf("UK:"), "sky").channels.items.map { it.remoteId })
     }
+
+    @Test fun catchUpSearch() = runTest { // #75
+        val c = cat(Kind.LIVE, "news")
+        channels(c, ch("1", "One HD"), ch("2", "One SD").copy(archiveDays = 2), ch("3", "Two"))
+        val ids = db.channelDao().searchable(p).associate { it.name to it.id }
+        val src = db.epgDao().insertSource(org.imdtv.iptvtv.data.db.EpgSourceEntity(providerId = p, url = "u", priority = 0))
+        fun link(n: String, x: String) = org.imdtv.iptvtv.data.db.EpgLinkEntity(ids.getValue(n), src, x, false)
+        db.epgDao().upsertLinks(listOf(link("One HD", "one"), link("One SD", "one"), link("Two", "two")))
+        assertEquals(listOf("one" to 2), db.epgDao().archiveDays(src).map { it.id to it.days })
+        val h = 3_600_000L
+        val now = 1000 * h
+        fun prog(key: String, start: Long) = org.imdtv.iptvtv.data.db.ProgrammeEntity(sourceId = src, epgChannelKey = org.imdtv.iptvtv.data.db.ProgrammeEntity.key(src, key),
+            start = start, stop = start + h, title = "Doctor Who", desc = null, episodeNum = null, icon = null)
+        // Over and in the archive; on now; too old for 2 days; on a channel without catch-up.
+        db.programmeDao().insertAll(listOf(prog("one", now - 5 * h), prog("one", now - 3 * h), prog("one", now - h / 2), prog("one", now - 60 * h), prog("two", now - 5 * h)))
+        assertEquals(listOf(now - 3 * h to "One SD", now - 5 * h to "One SD"), repo.past(p, emptyList(), "doctor", now).map { it.p.start to it.ch.name })
+    }
 }

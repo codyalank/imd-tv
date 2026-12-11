@@ -134,4 +134,13 @@ class RailRepositoryTest {
         assertEquals(listOf("fav", "recent", "c$c1"), repo.rail(p).first().map { it.entry.key })
         assertEquals(listOf("a"), repo.channels(p, RailEntry.Recent).first().map { it.remoteId })
     }
+
+    @Test fun catchUpListsChannelsWithAnArchiveInShownCategories() = runTest { // #75
+        val p = db.insertTestProvider()
+        val shown = cat(p, "a", 0); val hidden = cat(p, "b", 1, hidden = true)
+        db.channelDao().upsert(listOf(ch(p, shown, "x").copy(archiveDays = 3), ch(p, hidden, "y").copy(archiveDays = 3)))
+        ch(p, shown, "z")
+        assertEquals(1, repo.rail(p).first().single { it.entry == RailEntry.CatchUp }.count)
+        assertEquals(listOf("x"), repo.channels(p, RailEntry.CatchUp).first().map { it.name })
+    }
 }

@@ -38,6 +38,9 @@ class RelayError(val code: String, detail: String) : Exception(detail) {
 /** One entry of the relay's /api/channels; [index] is what /api/switch takes. */
 data class RelayChannel(val index: Int, val name: String, val number: String?, val logoUrl: String?, val now: String?)
 
+data class RelayTitle(val id: String, val type: String, val name: String, val year: Int?)
+data class RelayStream(val sid: String, val label: String, val ready: Boolean)
+
 /** Local monotonic clock in ms — NTP steps can't move it. */
 fun monoMs(): Double = SystemClock.elapsedRealtimeNanos() / 1e6
 
@@ -114,9 +117,43 @@ class RelayClient(baseUrl: String, val http: OkHttpClient) {
     }
 
     /** A movie/episode this app picked, played on the house the relay's movie way (paced, pause/seek, picture per room). */
-    suspend fun playUrl(url: String, type: String, id: String?, title: String, positionS: Double) {
+    suspend fun playUrl(url: String, type: String, id: String?, title: String, positionS: Double, subtitles: String = "off") {
         post("/api/vod/play_url", JSONObject().put("url", url).put("type", type).put("title", title).put("position_s", positionS)
+            .put("subtitles", subtitles)
             .apply { id?.let { put("id", it) } })
+    }
+
+    /** The relay's title search (AIOStreams): (stremio id, type, name, year). */
+    suspend fun searchTitles(q: String): List<RelayTitle> {
+        val text = call(Request.Builder().url(url("/api/vod/search?q=" + java.net.URLEncoder.encode(q, "UTF-8"))).build())
+        return try {
+            val o = JSONObject(text)
+            listOf("movie", "series").flatMap { k ->
+                val a = o.optJSONArray(k) ?: return@flatMap emptyList()
+                (0 until a.length()).map { i -> a.getJSONObject(i).let { t ->
+                    RelayTitle(t.getString("id"), t.optString("type", k), t.optString("name"), t.optString("year").take(4).toIntOrNull()) } }
+            }
+        } catch (e: org.json.JSONException) { throw ProtocolException("bad search reply: ${e.message}") }
+    }
+
+    /** Every stream the relay's add-ons have for a title ("tt…", "tmdb:…", episodes "tt…:s:e"), best first, URLs hidden. */
+    suspend fun streams(type: String, id: String): List<RelayStream> {
+        val text = call(Request.Builder().url(url("/api/vod/streams/$type/" + java.net.URLEncoder.encode(id, "UTF-8").replace("%3A", ":"))).build())
+        return try {
+            val a = org.json.JSONArray(text)
+            (0 until a.length()).map { i -> a.getJSONObject(i).let { o ->
+                fun str(k: String) = if (o.isNull(k)) null else o.optString(k).ifEmpty { null }
+                val hdr = o.optJSONArray("hdr")?.let { h -> (0 until h.length()).map { h.getString(it) } }.orEmpty()
+                val label = listOfNotNull(str("resolution") ?: "SD?", hdr.joinToString(" ").ifEmpty { null }, str("source"),
+                    o.optDouble("size_gb").takeIf { !it.isNaN() }?.let { "%.1f GB".format(it) }, str("addon")).joinToString(" · ")
+                RelayStream(o.getString("sid"), label, o.optBoolean("ready", false))
+            } }
+        } catch (e: org.json.JSONException) { throw ProtocolException("bad stream list: ${e.message}") }
+    }
+
+    /** Play a stream from [streams] on the house; [subtitles] "auto" (English, burned in) or "off". */
+    suspend fun playStream(sid: String, positionS: Double, subtitles: String) {
+        post("/api/vod/play", JSONObject().put("sid", sid).put("position_s", positionS).put("subtitles", subtitles))
     }
 
     /** Turn the house channel off for every room. */

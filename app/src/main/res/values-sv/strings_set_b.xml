@@ -26,6 +26,10 @@
     <string name="set_b_following">Följer %1$s: ändringar som görs här ersätts vid nästa synk.</string>
     <string name="set_b_autoplay_title">Spela automatiskt vid bläddring</string>
     <string name="set_b_autoplay_expl">Förhandsvisa den markerade kanalen efter en kort paus; när det är av trycker du på OK för att förhandsvisa</string>
+    <string name="set_b_ok_full">OK öppnar helskärm</string>
+    <string name="set_b_ok_full_expl">Ett tryck på OK på en kanal går direkt till helskärm; av: första OK visar förhandsvisning</string>
+    <string name="set_b_match_fps">Matcha bildfrekvens</string>
+    <string name="set_b_match_fps_expl">I helskärm byter tv:n till videons frekvens (25 fps i 50 Hz) så att rörelser inte hackar. Skärmen kan bli svart en kort stund</string>
     <string name="set_b_audio_decoder">Ljudavkodare</string>
     <string name="set_b_audio_decoder_expl">Programvara (FFmpeg) spelar Dolby/DTS på vilken box som helst; Hårdvara använder boxen eller tv:n först, Programvara när de inte klarar det</string>
     <string name="set_b_audio_sync">Ljudsynk</string>
@@ -65,6 +69,10 @@
     <string name="set_b_appearance_reset">Utseendeinställningarna har återställts till standard</string>
     <string name="set_b_last_channel">Senaste kanal vid start</string>
     <string name="set_b_last_channel_expl">Öppna den senaste livekanalen i helskärm när appen startar</string>
+    <string name="set_b_home_live">Senaste kanalen på startskärmen</string>
+    <string name="set_b_home_live_expl">Tv:ns startskärm visar kanalen du såg senast i raden Spela upp härnäst, så den öppnas med ett tryck. Alla launchers visar inte raden</string>
+    <string name="set_b_home_vod">Filmer och serier på startskärmen</string>
+    <string name="set_b_home_vod_expl">Filmer och serier du har börjat på, i samma rad</string>
     <string name="set_b_back_guide">Tillbaka i tv-guiden</string>
     <string name="set_b_back_guide_expl">Vad Tillbaka gör i live-tv-guiden medan en kanal spelas</string>
     <string name="set_b_go_fullscreen">Gå till helskärm</string>
@@ -232,7 +240,6 @@
     <string name="set_b_save">Spara</string>
     <string name="set_b_watch">Titta</string>
     <string name="set_b_finish">Slutför</string>
-    <string name="set_b_loading_playlist">Läser in spellistan…</string>
     <string name="set_b_pair_again">Para ihop med huvudboxen igen</string>
     <string name="set_b_unreachable">%1$s går inte att nå: är den på med IMD TV öppet?</string>
     <string name="set_b_not_copied">Inte kopierat: %1$s</string>
@@ -303,6 +310,8 @@
     <string name="set_b_parental_word_hint">Låser upp om du glömmer PIN-koden</string>
     <string name="set_b_parental_bad_pin">PIN-koden måste ha 4 siffror</string>
     <string name="set_b_parental_mismatch">PIN-koderna stämde inte överens, försök igen</string>
+    <string name="set_b_vod_tabs">Visa flikarna Filmer &amp; Serier</string>
+    <string name="set_b_vod_tabs_expl">Av döljer båda flikarna, bara live-tv. Spellistorna behåller sina filmer och serier</string>
     <string name="set_b_vod_sort">Sortera efter</string>
     <string name="set_b_vod_sort_expl">Ordning på filmer och serier i varje kategori</string>
     <string name="set_b_vod_sort_playlist">Spellista</string>
@@ -312,6 +321,7 @@
     <string name="set_b_phone_scan">Skanna med din telefon för att fylla i formuläret där.\nEller ange den här adressen manuellt:\n%1$s\nTelefonen måste vara på samma nätverk som TV:n.</string>
     <string name="set_b_phone_send">Skicka till TV</string>
     <string name="set_b_phone_done">Skickat. Kontrollera uppgifterna på TV:n och tryck på Spara.</string>
+    <string name="set_b_phone_done_login">Skickat. Kontrollera inloggningen på TV:n och fortsätt.</string>
     <string name="set_b_phone_blank_keeps">lämna tomt för att behålla det</string>
     <string name="set_b_group_media_servers">Medieservrar</string>
     <string name="set_b_plex_add">Lägg till Plex-server</string>
@@ -368,4 +378,20 @@
     <string name="set_b_stremio_no_catalogs">Tilläggen på det här Stremio-kontot har inga film- eller serikataloger</string>
     <string name="set_b_stremio_limit">Bara direktlänkar spelas upp: titlar vars tillägg bara erbjuder torrents kan inte spelas upp här.</string>
     <string name="set_b_show">Visa</string>
+    <string name="set_b_autoplay_next">Spela nästa avsnitt automatiskt</string>
+    <string name="set_b_autoplay_next_expl">När ett avsnitt slutar börjar nästa</string>
+    <string name="set_b_external_player">Extern spelare</string>
+    <string name="set_b_external_player_expl">Öppna filmer och serier i en annan videoapp. Livekanaler: håll OK › Extern spelare. Var du slutade sparas inte</string>
+    <string name="set_b_timeshift">Pausa och spola tillbaka live</string>
+    <string name="set_b_timeshift_expl">Sparar kanalen du ser på enhetens lagring (cirka 4 GB i timmen i HD) så att du kan pausa och gå tillbaka. Fungerar med MPEG-TS-kanaler (.ts) och HLS-kanaler (.m3u8), från nästa kanal du öppnar. Sparar mindre, eller inget, när lagringen nästan är full.</string>
+    <string name="set_b_timeshift_min">%1$d minuter</string>
+    <string name="set_b_stremio_addon_add">Lägg till tillägg via URL</string>
+    <string name="set_b_stremio_addon_add_expl">För Nuvio och andra som använder Stremio-tillägg: inget konto behövs</string>
+    <string name="set_b_stremio_addon">Tilläggets adress</string>
+    <string name="set_b_stremio_addon_expl">Tilläggets länk, slutar på manifest.json</string>
+    <string name="set_b_stremio_addon_bad">Inget Stremio-tillägg svarade på den adressen</string>
+    <string name="set_b_stremio_addons">Stremio-tillägg</string>
+    <string name="set_b_stremio_addon_another">Lägg till ett tillägg till</string>
+    <string name="set_b_stremio_addons_done">Fortsätt</string>
+    <string name="set_b_web_page">Servern skickade en webbsida i stället för spellistan. Kontrollera adressen. Om samma inloggning fungerar på en annan enhet kan det här nätverket blockera servern.</string>
 </resources>

@@ -12,7 +12,6 @@
     <string name="sports_favourites_title">Echipele și competițiile tale</string>
     <string name="sports_no_favourites">Niciun meci al echipelor sau competițiilor tale în această zi. Alege-le în Echipe favorite și Competiții favorite.</string>
     <string name="sports_no_games">Niciun meci în această zi.</string>
-    <string name="sports_no_other_games">Niciun alt meci în această zi.</string>
     <string name="sports_stats">Statistici / Toate transmisiile</string>
     <string name="sports_preview">Previzualizare</string>
     <string name="sports_updated">Actualizat %1$s</string>
@@ -42,6 +41,12 @@
     <string name="sports_sport_cricket">Cricket</string>
     <string name="sports_show_tab">Afișează SportsHub</string>
     <string name="sports_show_tab_expl">Fila SportsHub din meniul de sus. Scorurile se descarcă doar cât este deschisă.</string>
+    <string name="sports_spoiler_free">Fără spoilere</string>
+    <string name="sports_spoiler_free_expl">Ascunde scorurile, rezultatele, fazele meciului și forma recentă</string>
+    <string name="sports_reminders">Mementouri meciuri</string>
+    <string name="sports_reminders_expl">O notificare cu 5 minute înainte ca o echipă urmărită să joace, cu Vizionează când ghidul îl arată. Scorurile se descarcă cât timp aplicația e deschisă</string>
+    <string name="sports_reminder_body">%1$s începe la %2$s</string>
+    <string name="sports_reminder_match">Detalii meci</string>
     <string name="sports_preview_fade">Estompare previzualizare</string>
     <string name="sports_preview_fade_expl">Estompează previzualizarea în fundal, ca ghidul TV. Oprit: un cadru.</string>
     <string name="sports_sports_title">Sporturi</string>
@@ -82,4 +87,17 @@
     <string name="sports_col_ga">GP</string>
     <string name="sports_last5">Ultimele 5</string>
     <string name="sports_region_asia">Asia</string>
+    <string name="sports_all">Toate sporturile</string>
+    <string name="sports_sport_motorsport">Sporturi cu motor</string>
+    <string name="sports_sport_boxing">Box</string>
+    <string name="sports_sport_darts">Darts</string>
+    <string name="sports_sport_handball">Handbal</string>
+    <string name="sports_sport_gaelic">Sporturi gaelice</string>
+    <string name="sports_sport_wrestling">Wrestling</string>
+    <string name="sports_sport_lacrosse">Lacrosse</string>
+    <string name="sports_sport_baseball">Baseball</string>
+    <string name="sports_sport_rugby_league">Rugby în 13</string>
+    <string name="sports_sport_aussie_rules">Fotbal australian</string>
+    <string name="sports_sport_tennis">Tenis</string>
+    <string name="sports_no_team_list">Acest sport nu are echipe de urmărit.</string>
 </resources>

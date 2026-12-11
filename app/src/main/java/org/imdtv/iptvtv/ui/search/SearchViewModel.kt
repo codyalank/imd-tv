@@ -73,6 +73,15 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         guideResults(c.search.guide(p, strip, q, now), now)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    /** Catch-up matches (#75), newest first; empty with catch-up off. */
+    val past: StateFlow<Section<GuideHit>?> = searchFlow(query, c.search.version) { q ->
+        val p = c.providerRepository.activeProviderId.first()
+        val s = c.settings.settings.first()
+        if (p == null || !s.catchUpOn) return@searchFlow Section(emptyList(), 0)
+        val strip = org.imdtv.iptvtv.data.catalogue.channelStrip(c.db.providerDao().get(p)?.nameStrip, s.removeNameSymbols)
+        c.search.past(p, strip, q, System.currentTimeMillis()).let { Section(it.take(50), it.size) }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     val logoSource: StateFlow<List<LogoKind>> = c.settings.settings.map { it.logoOrder }.distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings().logoOrder)
 
@@ -92,6 +101,6 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** The result opened last (section 0–4, index), focused again on return from full screen or detail; null = a fresh visit. */
+    /** The result opened last (section 0–5, index), focused again on return from full screen or detail; null = a fresh visit. */
     var returnTo: Pair<Int, Int>? = null
 }

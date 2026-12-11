@@ -42,6 +42,8 @@
     <string name="live_menu_keep_it">Behåll</string>
     <string name="live_menu_move">Flytta</string>
     <string name="live_menu_sort_by">Sortera efter…</string>
+    <string name="live_menu_copy_to">Kopiera kanaler till</string>
+    <string name="live_menu_copy_to_title">Kopiera %1$s till</string>
     <string name="live_menu_sort_playlist">Spellista</string>
     <string name="live_menu_sort_az_switch">A–Ö</string>
     <string name="live_menu_sort_manual">Manuell</string>
@@ -56,6 +58,7 @@
     <string name="live_menu_no_past">Inga tidigare program i guiden</string>
     <string name="live_menu_pick_day">Välj dag · %1$s</string>
     <string name="live_menu_record">Spela in</string>
+    <string name="live_menu_name_guide">Kanalnamn som guide</string>
     <string name="live_menu_record_later">Spela in ett senare program</string>
     <string name="live_menu_record_now">Spela in nu</string>
     <string name="live_menu_remind">Påminn mig</string>
@@ -146,4 +149,16 @@
     <string name="crash_title">IMD TV stoppades vid start. Kopiera uppgifterna nedan till ett GitHub-ärende.</string>
     <string name="crash_copy">Kopiera</string>
     <string name="crash_open_anyway">Öppna ändå</string>
+    <string name="live_picker_now">Nu: %1$s</string>
+    <string name="multi_layout_pip">Layout: bild i bild</string>
+    <string name="multi_layout_grid">Layout: rutor</string>
+    <string name="multi_make_main">Gör till huvudbild</string>
+    <string name="live_paused">Pausad</string>
+    <string name="live_shift_pause">Pausa</string>
+    <string name="live_shift_play">Spela</string>
+    <string name="live_shift_back">Spola bakåt</string>
+    <string name="live_shift_forward">Spola framåt</string>
+    <string name="live_no_channels">Den här spellistan har inga livekanaler. Kontrollera den under Inställningar › Spellistor.</string>
+    <string name="live_guide_waiting">"  Guideuppdateringen väntar på en internetanslutning"</string>
+    <string name="live_guide_retry">"  Guideuppdateringen misslyckades; nytt försök kl. %1$s"</string>
 </resources>

@@ -27,7 +27,16 @@ class TvLogosTest {
         assertEquals(listOf("united-kingdom"), countryFolders("GB", index)); assertEquals(listOf("germany"), countryFolders("DE", index))
         val fallback = listOf("united-kingdom", "united-states", "international")
         assertEquals(fallback, countryFolders(null, index)); assertEquals(fallback, countryFolders("script:Arab", index)); assertEquals(fallback, countryFolders("ZZ", index))
+        // The TV's country first; every chosen one only for playlists that name no country.
+        assertEquals(listOf("germany") + fallback, countryFolders(null, index, "DE"))
+        assertEquals(fallback + "germany", countryFolders(null, index, all = true))
+        assertEquals(emptyList<String>(), countryFolders("ES", index)) // known, but not chosen
     }
+
+    @Test fun folderPathsGetTheirPrefix() =
+        assertEquals(listOf("countries/spain/la-1-es.png"), parseTree("""{"tree":[{"path":"la-1-es.png","type":"blob"},{"path":"x.md","type":"blob"}]}""", "countries/spain/"))
+
+    @Test fun everyCountryHasOneFolder() = LOGO_FOLDERS.values.flatten().let { assertEquals(it.size, it.toSet().size) }
 
     /** Real tree: nordic/<country>/ sub-folders, each with its own country suffix (-dk, -se, …). */
     @Test fun subFolderSuffixesAreDropped() {

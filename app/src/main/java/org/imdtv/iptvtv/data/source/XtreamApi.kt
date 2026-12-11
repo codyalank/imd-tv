@@ -65,11 +65,13 @@ typealias LString = @Serializable(with = LenientStringSerializer::class) String?
 data class XAuthResponse(@SerialName("user_info") val userInfo: XUserInfo? = null, @SerialName("server_info") val serverInfo: XServerInfo? = null)
 
 @Serializable
-data class XServerInfo(val timezone: LString = null)
+/** [timeNow]: the panel's clock ("2026-12-07 23:20:11"), [timestampNow]: Unix seconds; together they give its real offset. */
+data class XServerInfo(val timezone: LString = null, @SerialName("time_now") val timeNow: LString = null, @SerialName("timestamp_now") val timestampNow: LString = null)
 
 @Serializable
 data class XUserInfo(val auth: LInt = null, val status: LString = null, val message: LString = null,
-                     @SerialName("max_connections") val maxConnections: LInt = null)
+                     @SerialName("max_connections") val maxConnections: LInt = null, @SerialName("active_cons") val activeConnections: LInt = null,
+                     /** Unix seconds; null = never. */ @SerialName("exp_date") val expDate: LString = null)
 
 @Serializable
 data class XCategory(

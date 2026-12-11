@@ -69,6 +69,18 @@ class EpgImporterTest {
     }
 
     @Test
+    fun asksForAFreshGuideWithThePlaylistsUserAgent() = runTest { // #76
+        server.enqueue(MockResponse().setBody(Buffer().write(fixture())))
+        val src = source("/guide.xml")
+        val p = db.providerDao().get(src.providerId)!!
+        db.providerDao().update(p.copy(url = server.url("/").toString(), userAgent = "Agent/1"))
+        importer().import(src, daysToKeep = 7, pastDays = 1)
+        val r = server.takeRequest()
+        assertEquals("Agent/1", r.getHeader("User-Agent"))
+        assertEquals("no-cache", r.getHeader("Cache-Control"))
+    }
+
+    @Test
     fun gzipDetected() = runTest {
         server.enqueue(MockResponse().setBody(Buffer().write(gzip(fixture()))))
         val src = source("/guide.xml")
@@ -164,5 +176,18 @@ class EpgImporterTest {
         }
         val n = EpgImporter(db, OkHttpClient.Builder().dns(flakyDns).build(), XmltvParser(), now = { now }).import(src, daysToKeep = 7, pastDays = 1)
         org.junit.Assert.assertTrue(n > 0)
+    }
+
+    @Test
+    fun keepsACatchUpChannelsArchive() = runTest { // #75
+        server.enqueue(MockResponse().setBody(generated(2, now - 3 * 86_400_000L)))
+        server.enqueue(MockResponse().setBody(generated(2, now - 3 * 86_400_000L)))
+        val src = source("/g.xml")
+        db.channelDao().upsert(listOf(org.imdtv.iptvtv.data.db.ChannelEntity(providerId = src.providerId, categoryId = null, remoteId = "c", name = "C", logo = null,
+            number = null, tvgId = null, streamUrl = "http://s/c", archiveDays = 5)))
+        val ch = db.channelDao().byProvider(src.providerId).single()
+        db.epgDao().upsertLinks(listOf(org.imdtv.iptvtv.data.db.EpgLinkEntity(ch.id, src.id, "c", false)))
+        assertEquals(0, importer().import(src, daysToKeep = 7, pastDays = 1))
+        assertEquals(2, importer().import(src, daysToKeep = 7, pastDays = 1, catchUp = true))
     }
 }

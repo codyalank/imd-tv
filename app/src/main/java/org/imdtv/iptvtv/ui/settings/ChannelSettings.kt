@@ -73,6 +73,7 @@ import org.imdtv.iptvtv.ui.ContextMenu
 enum class ChannelPage(@StringRes val titleRes: Int, @StringRes val explanationRes: Int, val title: String, val explanation: String, val parent: ChannelPage? = null) {
     CHANNELS(R.string.set_a_page_channels, R.string.set_a_page_channels_expl, "Channels", "Logos, name clean-up and header channels"),
     CHANNEL_LOGOS(R.string.set_a_page_channel_logos, R.string.set_a_page_channel_logos_expl, "Channel logos", "Where logos come from, in order; your logo pack", parent = CHANNELS),
+    OPEN_LOGOS(R.string.set_a_logo_open_source, R.string.pl_logos_expl, "Open-source logos", "On or off, and which countries", parent = CHANNEL_LOGOS),
     CATEGORIES(R.string.set_a_page_categories, R.string.set_a_page_categories_expl, "Categories", "Show, hide and reorder categories; languages; your own categories"),
     LANGUAGES(R.string.set_a_page_languages, R.string.set_a_page_languages_expl, "Languages & countries", "Show or hide every category of a language or country", parent = CATEGORIES),
     YOUR_CATEGORIES(R.string.set_a_page_your_categories, R.string.set_a_page_your_categories_expl, "Your categories", "Create, rename and delete your own categories", parent = CATEGORIES),
@@ -152,7 +153,8 @@ fun ChannelPageView(
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(stringResource(page.titleRes), fontSize = 20.sp, color = Color.White, modifier = Modifier.padding(top = 6.dp, bottom = 18.dp))
         when (page) {
-            ChannelPage.CHANNEL_LOGOS -> { BackHandler(onBack = onClose); ChannelLogosPage(vm, first) }
+            ChannelPage.CHANNEL_LOGOS -> { BackHandler(onBack = onClose); ChannelLogosPage(vm, first, openers, onOpen) }
+            ChannelPage.OPEN_LOGOS -> { BackHandler(onBack = onClose); OpenLogosPage(vm, first) }
             ChannelPage.CATEGORIES -> {
                 BackHandler(onBack = onClose)
                 PageRows(listOf(ChannelPage.LANGUAGES, ChannelPage.YOUR_CATEGORIES, ChannelPage.PROVIDER_CATEGORIES, ChannelPage.CATEGORY_NAME_CLEANUP), vm, first, openers, onOpen)
@@ -184,13 +186,16 @@ fun ChannelPageView(
 
 /** Logo priorities; the logo pack section shows only when a priority is "My logo pack" (user, 2026-11-12). */
 @Composable
-private fun ChannelLogosPage(vm: SettingsViewModel, first: FocusRequester) {
+private fun ChannelLogosPage(vm: SettingsViewModel, first: FocusRequester, openers: Map<ChannelPage, FocusRequester>, onOpen: (ChannelPage) -> Unit) {
     val s by vm.settings.collectAsState()
     val matching by vm.logoMatching.collectAsState()
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         PriorityRows(R.string.set_a_priority_where_logos, s.logoOrder, LogoKind.entries, 4, { stringResource(it.labelRes) }, Modifier.focusRequester(first),
             busy = { it == LogoKind.OPEN_SOURCE && matching }, defaults = DEFAULT_LOGO_ORDER) { vm.setLogoOrder(it) }
         if (matching) Text(stringResource(R.string.set_a_matching_logos), fontSize = 13.sp, color = LocalTheme.current.colors.muted)
+        val open = ChannelPage.OPEN_LOGOS
+        SettingRow(stringResource(open.titleRes), stringResource(open.explanationRes),
+            stringResource(if (LogoKind.OPEN_SOURCE in s.logoOrder) R.string.set_b_on_arrow else R.string.set_b_off_arrow), Modifier.focusRequester(openers.getValue(open))) { onOpen(open) }
         if (LogoKind.PACK in s.logoOrder) {
             Text(stringResource(R.string.set_a_my_logo_pack), fontSize = 15.sp, color = Color.White, modifier = Modifier.padding(top = 14.dp, bottom = 2.dp))
             LogoPackSection(vm)

@@ -48,6 +48,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.layout.heightIn
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -65,8 +68,11 @@ enum class Tab(val label: String, @androidx.annotation.DrawableRes val icon: Int
 
 /** The main menu's entries: Recordings only while recording is switched on, SportsHub unless hidden in its settings,
  *  House (House Channel) unless switched off. */
+/** Movies & Series › Show Movies & Series tabs (#95), kept in step with the setting by MainActivity. */
+var vodTabsOn by androidx.compose.runtime.mutableStateOf(true)
+
 fun visibleTabs(recordingOn: Boolean, sportsOn: Boolean = false, houseOn: Boolean = false): List<Tab> =
-    Tab.entries.filter { (it != Tab.RECORDINGS || recordingOn) && (it != Tab.SPORTS || sportsOn) && (it != Tab.HOUSE || houseOn) }
+    Tab.entries.filter { (it != Tab.RECORDINGS || recordingOn) && (it != Tab.SPORTS || sportsOn) && (it != Tab.HOUSE || houseOn) && (vodTabsOn || (it != Tab.MOVIES && it != Tab.SERIES)) }
 
 /** A D-pad focusable, OK-clickable box that tells its content whether it has focus. */
 @Composable
@@ -92,7 +98,7 @@ fun FocusBox(
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun TopNav(selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier, selectedFocus: FocusRequester? = null, showClock: Boolean = true,
-           showDate: Boolean = false, pingMs: Int? = null, tabs: List<Tab> = visibleTabs(false)) {
+           showDate: Boolean = false, pingMs: Int? = null, tabs: List<Tab> = visibleTabs(false), playlist: String? = null) {
     // Entering the menu from below lands on the current tab, not the nearest one.
     Row(
         modifier.focusProperties { enter = { selectedFocus ?: FocusRequester.Default } }.focusGroup()
@@ -115,8 +121,11 @@ fun TopNav(selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier
                 }
             }
         }
+        playlist?.let { Text(it, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = LocalTheme.current.colors.muted, maxLines = 1,
+            // Takes what's left after the clock and ping, so a long name shortens instead of pushing the ping off the screen.
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).padding(start = 14.dp)) }
         if (showClock || showDate) NavClock(showClock, showDate)
-        pingMs?.let { Text(pingLabel(it), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = LocalTheme.current.colors.muted, modifier = Modifier.padding(start = 14.dp)) }
+        pingMs?.let { Text(pingLabel(it), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = LocalTheme.current.colors.muted, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 14.dp)) }
     }
 }
 
@@ -127,7 +136,7 @@ private fun NavClock(showClock: Boolean, showDate: Boolean) {
         while (true) { delay(60_000 - System.currentTimeMillis() % 60_000); value = System.currentTimeMillis() }
     }
     Text(listOfNotNull(clockTime(now).takeIf { showClock }, dayDate(now).takeIf { showDate }).joinToString(" "), fontSize = 12.sp, fontWeight = FontWeight.Medium,
-        color = Color.White, modifier = Modifier.padding(start = 14.dp))
+        color = Color.White, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 14.dp))
 }
 
 // shortcut: global, not state; screens pick it up on their next recomposition (clock ticks each minute)
@@ -263,3 +272,32 @@ fun InfoBar(text: AnnotatedString, modifier: Modifier = Modifier) = Text(text, f
 
 @Composable
 fun InfoBar(text: String, modifier: Modifier = Modifier) = InfoBar(AnnotatedString(text), modifier)
+
+/**
+ * Text cut to [maxLines] that, when it's longer, scrolls slowly down to its end and back, pausing at each end, so a long
+ * programme description can be read in the guide's header without being cut off.
+ */
+@androidx.compose.runtime.Composable
+fun ScrollingText(text: String, maxLines: Int, fontSize: androidx.compose.ui.unit.TextUnit, lineHeight: androidx.compose.ui.unit.TextUnit,
+                  color: androidx.compose.ui.graphics.Color, modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier) {
+    val scroll = androidx.compose.foundation.rememberScrollState()
+    val maxHeight = with(androidx.compose.ui.platform.LocalDensity.current) { (lineHeight * maxLines).toDp() }
+    val pause = LocalDescScrollMs.current
+    androidx.compose.runtime.LaunchedEffect(text, scroll.maxValue, pause) {
+        scroll.scrollTo(0)
+        val px = scroll.maxValue
+        if (px <= 0) return@LaunchedEffect
+        val ms = (px * SCROLL_MS_PER_PX).toInt()
+        while (true) {
+            kotlinx.coroutines.delay(pause)
+            scroll.animateScrollTo(px, androidx.compose.animation.core.tween(ms, easing = androidx.compose.animation.core.LinearEasing))
+            kotlinx.coroutines.delay(pause)
+            scroll.animateScrollTo(0, androidx.compose.animation.core.tween(600))
+        }
+    }
+    androidx.compose.foundation.layout.Box(modifier.heightIn(max = maxHeight).clipToBounds().verticalScroll(scroll, enabled = false)) {
+        androidx.tv.material3.Text(text, fontSize = fontSize, lineHeight = lineHeight, color = color)
+    }
+}
+
+private const val SCROLL_MS_PER_PX = 25f

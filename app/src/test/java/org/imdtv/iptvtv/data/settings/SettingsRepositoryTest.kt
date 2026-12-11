@@ -30,7 +30,7 @@ class SettingsRepositoryTest {
 
     @Test fun updateRoundTripsEveryField() = runTest {
         val s = AppSettings(ThemeId.CELESTIAL_GLASS, true, AudioDecoder.HARDWARE, false, false, true, 24, true, false, 14, 0, 42L, true)
-            .copy(subtitlesOn = true, subtitleLanguage = "fr", zapLeftRight = true, backToFullScreen = true, showChannelNumbers = false, themeDark = true, clock24h = false, playerClock = PlayerClock.LIVE, liveSubtitlesOn = true, headerSize = HeaderSize.SMALL, previewFade = false, vodTwoRows = true,
+            .copy(logoSize = LogoSize.LARGE, multiPip = true, timeshiftMinutes = 30, subtitlesOn = true, subtitleLanguage = "fr", zapLeftRight = true, backToFullScreen = true, showChannelNumbers = false, themeDark = true, clock24h = false, playerClock = PlayerClock.LIVE, liveSubtitlesOn = true, headerSize = HeaderSize.SMALL, previewFade = false, vodTwoRows = true,
                 showDate = false, themeLooks = mapOf("CELESTIAL_GLASS" to "TEAL;true;7;MEDIUM;false"), guidesOff = setOf("https://g/ie1.xml.gz"), wideGuideNames = true, dpadKeys = "LEFT=GUIDE")
         repo.update { s }
         assertEquals(s, repo.settings.first())
@@ -112,6 +112,13 @@ class SettingsRepositoryTest {
         val s = repo.settings.first()
         assertEquals(listOf(LogoKind.OPEN_SOURCE, LogoKind.PLAYLIST), s.logoOrder)
         assertEquals(listOf(GuideKind.OPEN_SOURCE, GuideKind.PLAYLIST), s.guideOrder); assertFalse(s.borrowSiblingGuide)
+    }
+
+    @Test fun logoCountriesRoundTripAndGoBackToAutomatic() = runTest {
+        assertNull(repo.settings.first().logoCountries)
+        repo.update { it.copy(logoCountries = setOf("spain")) }; assertEquals(setOf("spain"), repo.settings.first().logoCountries)
+        repo.update { it.copy(logoCountries = emptySet()) }; assertEquals(emptySet<String>(), repo.settings.first().logoCountries)
+        repo.update { it.copy(logoCountries = null) }; assertNull(repo.settings.first().logoCountries)
     }
 
     @Test fun defaultsArePlaylistUserThenOpenSource() = runTest {

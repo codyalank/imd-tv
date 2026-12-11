@@ -47,9 +47,11 @@ class EpgShareSources(
     private val fetch: suspend (String) -> String,
 ) {
 
-    /** Returns the number of epgshare01 sources kept. A failed fetch throws and changes nothing. */
+    /** Returns the number of epgshare01 sources kept. A failed fetch (or a page listing no files) throws and changes nothing. */
     suspend fun sync(providerId: Long): Int {
         val index = parseEpgShareIndex(fetch(EPGSHARE_BASE))
+        // Answered with some other page (a block or error page sent as 200): that must not remove every open-source guide and its offset.
+        if (index.isEmpty()) throw java.io.IOException("epgshare01: no guide files listed")
         val wantedCountries = countries?.invoke() ?: db.categoryDao().allKinds(providerId).filter { !it.hidden }.map { it.country }
         val codes = wantedCountries.mapNotNull { epgShareCode(it) }.toSortedSet()
         val wanted = codes.flatMap { index[it].orEmpty() }.map { EPGSHARE_BASE + it }

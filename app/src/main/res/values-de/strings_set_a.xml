@@ -150,6 +150,8 @@
     <string name="set_a_epg_sources_playlist_expl">Programmquellen dieser Playlist hinzufügen, umbenennen, verschieben oder entfernen</string>
     <string name="set_a_borrow_guide">Programm ähnlicher Sender übernehmen</string>
     <string name="set_a_borrow_guide_expl">Ein Sender ohne Programm nutzt das eines gleichnamigen, z. B. Sport HEVC nutzt Sport</string>
+    <string name="set_a_name_guide">Event-Sender: Name als Programm</string>
+    <string name="set_a_name_guide_expl">Sender ohne Programm, deren Name ein Event ist („ESPN+ 07: Duke vs UNC 7:00 PM“), zeigen diesen Namen als Sendung. Jeden Sender so einstellen: OK halten › Programmoptionen</string>
     <string name="set_a_clear_guide">Programmdaten löschen</string>
     <string name="set_a_clear_guide_confirm">OK erneut drücken – das Programm bleibt bis zur nächsten Aktualisierung leer</string>
     <string name="set_a_clear_guide_expl">Geladene Sendungen und automatische Senderverknüpfungen entfernen</string>
@@ -322,4 +324,19 @@
     <string name="set_a_deleting">Wird gelöscht…</string>
     <string name="set_a_mark_playing">Laufenden Sender markieren</string>
     <string name="set_a_mark_playing_expl">Ein ▶ vor dem Namen des laufenden Senders, damit Sie ihn nach dem Blättern im Programmführer wiederfinden</string>
+    <string name="set_a_playlist_guide">Playlist-Name im Programmführer</string>
+    <string name="set_a_playlist_guide_expl">Zeigt neben der Uhr, aus welcher Playlist der Programmführer stammt</string>
+    <string name="set_a_rail_docked">Kategorien links anzeigen</string>
+    <string name="set_a_rail_docked_expl">Zeigt die Kategorienliste immer neben dem Programmführer; Links in der ersten Spalte wechselt hinein</string>
+    <string name="set_a_playlist_player">Playlist-Name im Player</string>
+    <string name="set_a_playlist_player_expl">Zeigt über dem Sendernamen, aus welcher Playlist der laufende Sender stammt</string>
+    <string name="set_a_account">Konto</string>
+    <string name="set_a_account_unavailable">Der Anbieter hat nicht geantwortet. OK versucht es erneut.</string>
+    <string name="set_a_account_expires">Läuft ab am %1$s</string>
+    <string name="set_a_account_no_expiry">Kein Ablaufdatum</string>
+    <string name="set_a_account_connections">%1$d von %2$d Verbindungen in Benutzung</string>
+    <string name="set_a_time_offset_all">Zeitversatz: alle Programmführer</string>
+    <string name="set_a_time_offset_all_expl">Setzt alle Quellen unten auf denselben Versatz. Ein Sender mit eigenem Versatz behält ihn</string>
+    <string name="set_a_logo_size">Senderlogo-Größe</string>
+    <string name="set_a_logo_size_expl">Logo im Kopf des Programms und in der Vollbild-Info. Ein mittlerer Kopf zeigt jede Größe etwas kleiner, ein kleiner bleibt bei Mittel</string>
 </resources>

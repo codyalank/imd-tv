@@ -78,12 +78,20 @@ class PhoneFormServer(
         return shell("<form method=post>$picker$rows<button>${esc(sendLabel)}</button></form>$js")
     }
 
+    // Celestial Glass's own colours on the phone. shortcut: the system font, not Inter (the phone may have no internet); serve inter.ttf if it matters.
     private fun shell(content: String) = "<!doctype html><meta charset=utf-8><meta name=viewport content=\"width=device-width,initial-scale=1\">" +
-        "<title>${esc(title)}</title><style>body{font:16px system-ui,sans-serif;margin:0;padding:16px;background:#0b1530;color:#fff}" +
-        "h1{font-size:20px}label{display:block;margin:12px 0;font-size:14px;color:#c8d0e0}input,select{display:block;width:100%;box-sizing:border-box;" +
-        "margin-top:4px;padding:12px;font-size:16px;border-radius:8px;border:1px solid #3a4a70;background:#14204a;color:#fff}" +
-        "button{width:100%;margin-top:16px;padding:14px;font-size:17px;border:0;border-radius:8px;background:#e5a00d;color:#000;font-weight:600}</style>" +
-        "<h1>${esc(title)}</h1>$content"
+        "<title>${esc(title)}</title><style>*{box-sizing:border-box}html{min-height:100%;background:linear-gradient(160deg,#0A1753,#1A39A6 60%,#3459CA) fixed}" +
+        "body{font:16px/1.4 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;margin:0;padding:24px 16px;color:#fff}" +
+        "main{max-width:480px;margin:auto;padding:20px;border-radius:24px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);" +
+        "box-shadow:0 12px 40px rgba(3,9,40,.45);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}" +
+        "h1{font-size:22px;font-weight:600;margin:0 0 4px}label{display:block;margin:14px 0;font-size:14px;color:rgba(255,255,255,.62)}" +
+        "input,select{display:block;width:100%;margin-top:6px;padding:12px 14px;font:inherit;color:#fff;border-radius:12px;" +
+        "border:2px solid transparent;background:rgba(255,255,255,.08);outline:0;-webkit-appearance:none;appearance:none}" +
+        "input:focus,select:focus{border-color:#EEF3FF}select option{color:#0A1753}" +
+        // appearance:none drops the picker's arrow: drawn back so it still looks like a choice.
+        "select{padding-right:40px;background:rgba(255,255,255,.08) url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E\") no-repeat right 16px center}" +
+        "button{width:100%;margin-top:20px;padding:13px;font:inherit;font-size:17px;font-weight:600;border:0;border-radius:16px;background:#EEF3FF;color:#0A1753}" +
+        "button:active{background:#fff}p{color:rgba(255,255,255,.8)}</style><main><h1>${esc(title)}</h1>$content</main>"
 
     private companion object { const val MAX_BODY = 16 * 1024; const val PORT = 8080 }
 }
