@@ -33,6 +33,7 @@ struct SportsScreen: View {
             vm.attach(app, live, state)
             // Opened from the nav: start on the page pills; back from a match page or full screen: where it was.
             if !vm.returning { vm.focus = .pills(pageIndex + 1); vm.dropDown = nil }
+            vm.reopened = !vm.returning
             vm.returning = false
             vm.visible = true
         }
@@ -52,7 +53,9 @@ struct SportsScreen: View {
 
     private var pills: some View {
         HStack(spacing: 8.dp) {
-            HubPill(text: S.s("sports_change_sport", sportName(vm.sport)), selected: vm.dropDown?.kind == .sport, focused: isF(.pills(0)))
+            // All sports is for Games; the other pages are always one sport's (#68).
+            let all = vm.allSports && vm.hub.page == .games
+            HubPill(text: S.s("sports_change_sport", all ? S.s("sports_all") : sportName(vm.sport)), selected: vm.dropDown?.kind == .sport, focused: isF(.pills(0)))
             ForEach(Array(Self.pages.enumerated()), id: \.offset) { i, p in
                 HubPill(text: S.s(p.1), selected: vm.hub.page == p.0, focused: isF(.pills(i + 1)))
             }
@@ -107,8 +110,10 @@ struct SportsScreen: View {
         if e.key == .select {
             if ok(e) {
                 if i == 0 {
-                    let list = sports, sel = list.firstIndex(of: vm.sport) ?? 0
-                    vm.dropDown = DropDown(kind: .sport, options: list.map(sportName), selected: sel, index: sel)
+                    // All sports first (#68).
+                    let list = sports
+                    let sel = vm.allSports && vm.hub.page == .games ? 0 : (list.firstIndex(of: vm.sport) ?? 0) + 1
+                    vm.dropDown = DropDown(kind: .sport, options: [S.s("sports_all")] + list.map(sportName), selected: sel, index: sel)
                 } else { vm.hub.page = Self.pages[i - 1].0 }
             }
             return true
@@ -149,7 +154,8 @@ struct SportsScreen: View {
                 switch dd.kind {
                 case .sport:
                     let list = sports
-                    if list.indices.contains(dd.index) { vm.update { $0.sportsSport = list[dd.index].key } }
+                    if dd.index == 0 { vm.update { $0.sportsSport = SportsHub.allSports }; vm.hub.page = .games }
+                    else if list.indices.contains(dd.index - 1) { vm.update { $0.sportsSport = list[dd.index - 1].key } }
                 case .standings:
                     let list = vm.standLeagues
                     if list.indices.contains(dd.index) { vm.standLeague = list[dd.index] }
@@ -172,13 +178,14 @@ struct SportsScreen: View {
             vm.heroIndex = i
             let heroes = vm.heroes
             vm.dwellOn(nil)
+            // The browsed game's card (below the favourites) keeps its preview.
             if heroes.indices.contains(i), vm.settings.sportsFocusPreview { vm.focusHero(heroes[i]) }
             if let g = vm.heroItems[hub: i] { vm.hub.lastFocusedGame = g.id }
         case .card(let s, let i):
             let secs = vm.sections
             guard let sec = secs[hub: s], let g = sec.games[hub: i] else { return }
             vm.firstSection = windowFirst(s, first: vm.firstSection, count: 2)
-            vm.firstCard[sec.name] = windowFirst(i, first: vm.firstCard[sec.name] ?? 0, count: 4)
+            vm.firstCard[sec.key] = windowFirst(i, first: vm.firstCard[sec.key] ?? 0, count: 4)
             vm.hub.lastFocusedGame = g.id
             vm.dwellOn(g)
         default: break
@@ -197,7 +204,7 @@ struct SportsScreen: View {
         let secs = vm.sections
         guard !secs.isEmpty else { return }
         let s = min(vm.firstSection, secs.count - 1)
-        setFocus(.card(s, min(vm.firstCard[secs[s].name] ?? 0, secs[s].games.count - 1)))
+        setFocus(.card(s, min(vm.firstCard[secs[s].key] ?? 0, secs[s].games.count - 1)))
     }
 
     /// Keeps the focus on something that still exists after a refresh.
@@ -276,19 +283,19 @@ struct SportsScreen: View {
                 return true
             }
             guard e.isDown else { return true }
-            let col = i - (vm.firstCard[sec.name] ?? 0)
+            let col = i - (vm.firstCard[sec.key] ?? 0)
             switch e.key {
             case .left: if i > 0 { setFocus(.card(s, i - 1)) }
             case .right: if i < sec.games.count - 1 { setFocus(.card(s, i + 1)) }
             case .up:
-                if s > 0 { let up = secs[s - 1]; setFocus(.card(s - 1, min((vm.firstCard[up.name] ?? 0) + col, up.games.count - 1))) }
+                if s > 0 { let up = secs[s - 1]; setFocus(.card(s - 1, min((vm.firstCard[up.key] ?? 0) + col, up.games.count - 1))) }
                 // The box above: the pane over the right-hand cards, the hero card over the left ones.
                 else if col >= 2 && vm.pane != nil { vm.focus = .pane }
                 else if !vm.heroItems.isEmpty { setFocus(.hero(min(vm.heroIndex, vm.heroItems.count - 1))) }
                 else if vm.pane != nil { vm.focus = .pane }
                 else { vm.focus = .days(vm.hub.dayOffset) }
             case .down:
-                if s < secs.count - 1 { let dn = secs[s + 1]; setFocus(.card(s + 1, min((vm.firstCard[dn.name] ?? 0) + col, dn.games.count - 1))) }
+                if s < secs.count - 1 { let dn = secs[s + 1]; setFocus(.card(s + 1, min((vm.firstCard[dn.key] ?? 0) + col, dn.games.count - 1))) }
             default: return false
             }
             return true
@@ -360,7 +367,7 @@ struct SportsScreen: View {
             return true
         case .team(let i):
             guard let t = teams[hub: i] else { vm.focus = .teamLeague(0); return true }
-            if e.key == .select { if ok(e) { vm.toggleFavourite(vm.sport, t) }; return true }
+            if e.key == .select { if ok(e) { vm.toggleFavourite(vm.sport, t, league: vm.shownTeamsLeague) }; return true }
             guard e.isDown else { return true }
             switch e.key {
             case .left: if i % cols > 0 { setTeam(i - 1) } else { leaguesBack(leagues) }
@@ -478,7 +485,8 @@ struct SportsScreen: View {
 
     private func setSetting(_ i: Int) {
         vm.focus = .setting(i)
-        let top = i == 4 ? SportsVM.settingTop(4) - SportsVM.settingHeadH : SportsVM.settingTop(i)
+        let n = SportsVM.switchRows
+        let top = i == n ? SportsVM.settingTop(n) - SportsVM.settingHeadH : SportsVM.settingTop(i)
         vm.settingsScroll = scrollToShow(top: top, height: SportsVM.settingTop(i) + SportsVM.settingRowH - top, view: 424, current: vm.settingsScroll)
     }
 
@@ -519,8 +527,8 @@ struct SportsGamesPage: View {
             matchesPanel.padding(.leading, 24.dp).padding(.top, 356.dp)
         }
         // Polls while the page is open (stops when it closes: no calls off screen).
-        .task(id: "\(vm.sport.key)|\(vm.hub.dayOffset)") { await vm.pollDay() }
-        .task(id: vm.sport) { if vm.sport == .f1 { await vm.hub.loadDriverTeams() } }
+        .task(id: "\(vm.gameSports.map(\.key))|\(vm.hub.dayOffset)") { await vm.pollDay() }
+        .task(id: vm.gameSports.contains(.f1)) { if vm.gameSports.contains(.f1) { await vm.hub.loadDriverTeams() } }
     }
 
     private var dayStrip: some View {
@@ -556,6 +564,8 @@ struct SportsGamesPage: View {
                                      drivers: heroes.isEmpty || g.race == nil ? [] : SportsHub.followedDrivers(g, favs: vm.hub.prefs.teams, teams: vm.hub.driverTeams),
                                      focused: isF(.hero(i)))
                                 .frame(height: Self.previewH.dp)
+                                // Its lineups line updates by itself, followed or only browsed (bcb1fd5).
+                                .task(id: "\(g.id)|\(g.state)|\(g.start)") { await vm.hub.watchLineups(g) }
                         }
                     }
                     .offset(y: -(Double(min(vm.heroIndex, items.count - 1)) * (Self.previewH + 8)).dp)
@@ -563,12 +573,11 @@ struct SportsGamesPage: View {
                     .frame(height: Self.previewH.dp, alignment: .top)
                     .clipped()
                 }
-                // More games below: only while the favourite team's card has focus.
-                if heroFocused && heroes.count > 1 {
-                    Text("▾").font(.inter(16)).foregroundStyle(.white).padding(.horizontal, 14.dp)
-                        .background(RoundedRectangle(cornerRadius: 8.dp).fill(Color(argb: 0x33FFFFFF)))
-                        .frame(maxHeight: .infinity, alignment: .bottom).offset(y: 9.dp)
-                }
+                // Cards above (the favourite, from a game browsed below) always show their arrow; those below only while a
+                // card has focus (4ee34a5).
+                let shownAt = min(vm.heroIndex, max(0, items.count - 1))
+                if !heroes.isEmpty && items.count > 1 && shownAt > 0 { arrow("▴").frame(maxHeight: .infinity, alignment: .top).offset(y: -9.dp) }
+                if !heroes.isEmpty && heroFocused && shownAt < items.count - 1 { arrow("▾").frame(maxHeight: .infinity, alignment: .bottom).offset(y: 9.dp) }
             }
             .frame(width: (Self.boxW - 12 - Self.previewW - 20).dp, height: Self.previewH.dp)
             .padding(.leading, 12.dp).padding(.top, 10.dp)
@@ -576,6 +585,11 @@ struct SportsGamesPage: View {
         }
         .frame(width: Self.boxW.dp, height: Self.boxH.dp, alignment: .topLeading)
         .hubPanel()
+    }
+
+    private func arrow(_ s: String) -> some View {
+        Text(s).font(.inter(16)).foregroundStyle(.white).padding(.horizontal, 14.dp)
+            .background(RoundedRectangle(cornerRadius: 8.dp).fill(Color(argb: 0x33FFFFFF)))
     }
 
     /// Preview pane: the channel showing the game, else its score card. OK = full screen.
@@ -599,7 +613,7 @@ struct SportsGamesPage: View {
                 .clipShape(RoundedRectangle(cornerRadius: (fade ? 0 : 16).dp))
                 .overlay(RoundedRectangle(cornerRadius: 16.dp).stroke(fade ? Color.clear : Color(argb: 0x33FFFFFF), lineWidth: 1.dp))
             } else if let g = p?.game {
-                ScoreCard(g: g)
+                ScoreCard(g: vm.sf(g))
             }
             if let line {
                 Text(line).font(.inter(11)).lineLimit(1).foregroundStyle(f ? Color.black : .white)
@@ -621,12 +635,12 @@ struct SportsGamesPage: View {
         let secs = vm.sections
         return ZStack(alignment: .topLeading) {
             if vm.hub.games != nil && secs.isEmpty {
-                Text(S.s(vm.games.isEmpty ? "sports_no_games" : "sports_no_other_games")).font(.inter(12)).foregroundStyle(colors.muted.color)
+                Text(S.s("sports_no_games")).font(.inter(12)).foregroundStyle(colors.muted.color)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             // Each league is exactly 76 dp (16 heading + 4 + 56 cards): two plus their gap fill the panel.
             VStack(alignment: .leading, spacing: 6.dp) {
-                ForEach(Array(secs.enumerated()).dropFirst(vm.firstSection).prefix(3), id: \.element.name) { s, sec in
+                ForEach(Array(secs.enumerated()).dropFirst(vm.firstSection).prefix(3), id: \.element.key) { s, sec in
                     sectionView(s, sec)
                 }
             }
@@ -640,7 +654,7 @@ struct SportsGamesPage: View {
     }
 
     private func sectionView(_ s: Int, _ sec: HubSection) -> some View {
-        let first = vm.firstCard[sec.name] ?? 0
+        let first = vm.firstCard[sec.key] ?? 0
         let favs = vm.favTeams
         let day = vm.hub.day
         return VStack(alignment: .leading, spacing: 4.dp) {
@@ -724,11 +738,19 @@ struct HeroCard: View {
                 if g.race != nil {
                     Text(raceTitle(g)).font(.inter(22, .bold)).foregroundStyle(.white).lineLimit(1)
                     if !drivers.isEmpty { Text(drivers.joined(separator: " · ")).font(.inter(13)).foregroundStyle(.white).lineLimit(1) }
+                } else if g.league.sport == .cricket && g.state != .pre {
+                    // A cricket score ("356 & 307/5d") is too long to share a line (#70).
+                    ForEach([g.home, g.away], id: \.id) { side in
+                        HStack(spacing: 0) {
+                            name(side, fav)
+                            Text("  " + side.shortScore).font(.inter(20, .bold)).foregroundStyle(.white).lineLimit(1).fixedSize()
+                        }
+                    }
                 } else {
                     HStack(spacing: 0) {
                         name(g.home, fav)
-                        Text(g.state == .pre ? "  v  " : "  \(g.home.score ?? "") – \(g.away.score ?? "")  ")
-                            .font(.inter(22, g.state == .pre ? .regular : .bold)).foregroundStyle(.white).fixedSize()
+                        Text(g.state == .pre ? "  v  " : "  \(g.home.shortScore) – \(g.away.shortScore)  ")
+                            .font(.inter(22, g.state == .pre ? .regular : .bold)).foregroundStyle(.white).lineLimit(1).fixedSize()
                         name(g.away, fav)
                     }
                 }
@@ -765,12 +787,22 @@ struct HeroCard: View {
         let colors = theme.colors
         let big = Font.inter(16, .medium), small = Font.inter(12)
         if g.state == .pre {
-            if g.race != nil { HubCountdown(to: g.start, key: "sports_starts_in", font: big, color: .white) }
+            // No countdown without a known time (b0d6f7d); Kick-off only where there is one (4ee34a5).
+            if !g.timed { Text(startTime(g)).font(big).foregroundStyle(.white) }
+            else if g.race != nil { HubCountdown(to: g.start, key: "sports_starts_in", font: big, color: .white) }
             else {
-                HubCountdown(to: g.start, key: "sports_kickoff_in", font: big, color: .white)
-                if lineupsOut { Text(S.s("sports_lineups_out")).font(small).foregroundStyle(colors.accent.color) }
-                else if nowMs() < SportsHub.lineupsAt(g) { HubCountdown(to: SportsHub.lineupsAt(g), key: "sports_lineups_in", font: small, color: colors.muted.color) }
-                else { Text(S.s("sports_lineups_due")).font(small).foregroundStyle(colors.muted.color) }
+                HubCountdown(to: g.start, key: SportsHub.kicksOff(g.league.sport) ? "sports_kickoff_in" : "sports_starts_in", font: big, color: .white)
+                // Only ESPN's football has lineups (bcb1fd5). The line changes when its countdown ends, by itself.
+                if g.league.sport == .football && !g.league.sdb {
+                    if lineupsOut { Text(S.s("sports_lineups_out")).font(small).foregroundStyle(colors.accent.color) }
+                    else {
+                        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                            if Int64(ctx.date.timeIntervalSince1970 * 1000) < SportsHub.lineupsAt(g) {
+                                HubCountdown(to: SportsHub.lineupsAt(g), key: "sports_lineups_in", font: small, color: colors.muted.color)
+                            } else { Text(S.s("sports_lineups_due")).font(small).foregroundStyle(colors.muted.color) }
+                        }
+                    }
+                }
             }
         } else {
             Text(g.detail).font(big).foregroundStyle(g.state == .in ? colors.accent.color : colors.muted.color)

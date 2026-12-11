@@ -9,6 +9,10 @@ func sportName(_ s: HubSport) -> String {
     case .basketball: S.s("sports_sport_basketball"); case .hockey: S.s("sports_sport_hockey")
     case .rugby: S.s("sports_sport_rugby"); case .cricket: S.s("sports_sport_cricket")
     case .f1: S.s("sports_sport_f1"); case .golf: S.s("sports_sport_golf"); case .mma: S.s("sports_sport_mma")
+    case .nascar: S.s("sports_sport_nascar"); case .motorsport: S.s("sports_sport_motorsport"); case .boxing: S.s("sports_sport_boxing")
+    case .darts: S.s("sports_sport_darts"); case .handball: S.s("sports_sport_handball"); case .gaelic: S.s("sports_sport_gaelic")
+    case .wrestling: S.s("sports_sport_wrestling"); case .lacrosse: S.s("sports_sport_lacrosse"); case .baseball: S.s("sports_sport_baseball")
+    case .rugbyLeague: S.s("sports_sport_rugby_league"); case .aussieRules: S.s("sports_sport_aussie_rules"); case .tennis: S.s("sports_sport_tennis")
     }
 }
 
@@ -21,8 +25,8 @@ func regionName(_ r: HubRegion) -> String {
     case .europe: return S.s("sports_region_europe")
     case .international: return S.s("sports_region_international")
     case .asia: return S.s("sports_region_asia")
-    case .spain: return country("ES"); case .germany: return country("DE"); case .italy: return country("IT")
-    case .france: return country("FR"); case .ireland: return country("IE"); case .saudiArabia: return country("SA")
+    // Real countries: the system's own name for them, in the app's language.
+    default: return r.country.map(country) ?? ""
     }
 }
 
@@ -42,9 +46,20 @@ func sessionName(_ r: HubRace) -> String {
 
 func raceTitle(_ g: HubGame) -> String { g.race.map { $0.gp + " · " + sessionName($0) } ?? "" }
 
+/// The time it starts; its day when the time isn't known (TheSportsDB, #68).
+func startTime(_ g: HubGame) -> String { g.timed ? clockTime(g.start) : dayDate(g.start) }
+
+/// Before kick-off: the day too, when the time is known ("Sat 5 Dec 15:00"); else just the day.
+func startLine(_ g: HubGame) -> String { (g.timed ? dayDate(g.start) + " " : "") + startTime(g) }
+
 /// "19:45" before kick-off, ESPN's "63'" / "FT" after; a game on another local day says which ("Wed 00:00").
 func gameStatus(_ g: HubGame, day: HubDay? = nil) -> String {
+    // Five sets don't fit a card: the set being played (the sets won are by the names).
+    if g.league.sport == .tennis && g.state != .pre {
+        return g.state == .in ? (g.detail.split(separator: " ").last.map(String.init) ?? g.detail) : "Final"
+    }
     if g.state != .pre { return g.detail }
+    if !g.timed { return dayDate(g.start).split(separator: " ").first.map(String.init) ?? "" }
     if let day, HubDay.of(ms: g.start) != day {
         return (dayDate(g.start).split(separator: " ").first.map(String.init) ?? "") + " " + clockTime(g.start)
     }
@@ -157,9 +172,10 @@ struct GameCard: View {
                         let fav = favTeams.contains(SportsHub.teamKey(g.league.sport, side.id))
                         HStack(spacing: 0) {
                             HubBadge(url: side.logo, size: 16.dp)
-                            Text(side.short).font(.inter(12, fav ? .bold : .regular)).foregroundStyle(fg).lineLimit(1)
+                            // Two innings ("356 & 307/5d") leave no room for the name (#70).
+                            Text(side.shortScore.contains("&") ? side.abbr : side.short).font(.inter(12, fav ? .bold : .regular)).foregroundStyle(fg).lineLimit(1)
                                 .padding(.leading, 6.dp).frame(maxWidth: .infinity, alignment: .leading)
-                            if g.state != .pre { Text(side.score ?? "").font(.inter(13, .bold)).foregroundStyle(fg).lineLimit(1) }
+                            if g.state != .pre { Text(side.shortScore).font(.inter(13, .bold)).foregroundStyle(fg).lineLimit(1).fixedSize() }
                         }
                     }
                 }
@@ -204,17 +220,20 @@ struct ScoreCard: View {
                 Text(r.gp).font(.inter(16, .bold)).foregroundStyle(.white).lineLimit(1).padding(.top, 8.dp)
                 Text(sessionName(r)).font(.inter(13)).foregroundStyle(.white).lineLimit(1)
                 if g.state == .pre {
-                    Text(clockTime(g.start)).font(.inter(24, .bold)).foregroundStyle(.white).padding(.top, 6.dp)
+                    Text(startTime(g)).font(.inter(24, .bold)).foregroundStyle(.white).padding(.top, 6.dp)
                 } else {
                     ForEach(Array(r.order.prefix(3).enumerated()), id: \.offset) { i, d in
                         Text(SportsHub.withScore("\(i + 1). \(d.name)", d)).font(.inter(12)).foregroundStyle(.white).lineLimit(1)
                     }
                 }
             } else {
+                // A cricket score ("356 & 307/5d") goes one side a line, smaller (#70).
+                let cricket = g.league.sport == .cricket
                 HStack(spacing: 0) {
                     side(g.home)
-                    Text(g.state == .pre ? clockTime(g.start) : "\(g.home.score ?? "") – \(g.away.score ?? "")")
-                        .font(.inter(24, .bold)).foregroundStyle(.white).multilineTextAlignment(.center).frame(width: 80.dp)
+                    Text(g.state == .pre ? startTime(g) : cricket ? "\(g.home.shortScore)\n\(g.away.shortScore)" : "\(g.home.shortScore) – \(g.away.shortScore)")
+                        .font(.inter(cricket && g.state != .pre ? 14 : 24, .bold)).foregroundStyle(.white).multilineTextAlignment(.center)
+                        .lineLimit(cricket ? 2 : 1).minimumScaleFactor(0.6).frame(width: (cricket ? 100 : 80).dp)
                     side(g.away)
                 }
                 .padding(.top, 10.dp)

@@ -20,8 +20,9 @@ struct Pane: Equatable {
     var looked: Bool
 }
 
-/// One league's row of games under the favourites box.
+/// One league's row of games under the favourites box. [key]: sport + name (All sports can have two "Premier League"s).
 struct HubSection: Equatable {
+    var key: String
     var name: String
     var logo: String?
     var followed: Bool
@@ -66,15 +67,19 @@ final class SportsVM: ObservableObject {
     @Published var focus: SportsFocus = .pills(1)
     @Published var dropDown: DropDown?
     @Published private(set) var pane: Pane? { didSet { if pane?.tv?.ch.id != oldValue?.tv?.ch.id || pane?.tv?.p != oldValue?.tv?.p { syncPlayer() } } }
+    /// True once a preview was picked: auto-play then leaves the pane alone, and the picked game joins the box (254c20c).
+    @Published private(set) var paneManual = false
     /// Scroll windows (first shown item) of the games page.
     @Published var firstSection = 0
     @Published var firstCard: [String: Int] = [:]
     @Published var heroIndex = 0
     /// Set when a match page or full screen opens: on return focus stays where it was (else the page pills).
     var returning = false
+    /// SportsHub opened again (not back from a match page or full screen): a favourite team's game comes first, not the
+    /// last game browsed (254c20c). Set on appear, read by the next pollDay.
+    var reopened = false
     /// The card OK was pressed on: Down from the pane returns to it.
     var cameFrom: String?
-    private var paneManual = false
     private var shownKey: String?
     private var dwell: Task<Void, Never>?
     /// The screen is on show: the pane may drive the player.
@@ -124,7 +129,7 @@ final class SportsVM: ObservableObject {
     func syncPrefs() {
         let s = settings
         let p = HubPrefs(sports: sportsOn, sport: s.sportsSport, leagues: s.sportsLeagues, teams: s.sportsTeams,
-                         teamResults: s.sportsTeamResults, matchTvLanguage: s.matchTvLanguage)
+                         teamResults: s.sportsTeamResults, matchTvLanguage: s.matchTvLanguage, reminders: s.sportsReminders)
         if p != hub.prefs { hub.prefs = p }
     }
 
@@ -134,32 +139,43 @@ final class SportsVM: ObservableObject {
     }
 
     var sport: HubSport { hub.sport }
+    /// The Games page's sports: the one picked, or every one switched on (All sports, #68).
+    var gameSports: [HubSport] { hub.gameSports }
+    /// All sports picked: the Sport pill says so on Games (the other pages are always one sport's).
+    var allSports: Bool { hub.prefs.sport == SportsHub.allSports }
     var favTeams: Set<String> { Set(hub.prefs.teams.map(SportsHub.favouriteTeamKey)) }
 
     // MARK: games page data
 
-    var games: [HubGame] { hub.games?.value ?? [] }
-    var heroes: [HubGame] { hub.heroes }
-    /// Nothing followed on this day: the game being browsed (the preview's), else one on now, as the big card.
+    /// SportsHub › Spoiler-free (#90): scores, results, events and form hidden wherever a game is shown.
+    func sf(_ g: HubGame) -> HubGame { settings.spoilerFree ? g.spoilerFree() : g }
+    var games: [HubGame] { (hub.games?.value ?? []).map(sf) }
+    var heroes: [HubGame] { hub.heroes.map(sf) }
+    /// The box's big cards: the favourite teams' games, then the game moved onto below (254c20c); nothing followed on this
+    /// day: the game being browsed (the preview's), else one on now.
     var heroItems: [HubGame] {
         let h = heroes
-        if !h.isEmpty { return h }
+        if !h.isEmpty { return SportsHub.boxGames(h, picked: paneManual ? pane.map { sf($0.game) } : nil) }
         let all = games
-        return [pane?.game ?? all.first { $0.state == .in } ?? all.first].compactMap { $0 }
+        return [pane.map { sf($0.game) } ?? all.first { $0.state == .in } ?? all.first].compactMap { $0 }
     }
+    /// The browsed game's card in the box (below the favourites), if one is.
+    var browsedId: String? { let h = heroItems; return h.count > heroes.count && !heroes.isEmpty ? h.last?.id : nil }
 
     var sections: [HubSection] {
-        let heroIds = Set(heroes.map(\.id))
+        // Every game, the favourites' too, by league (1 Dec): favourite competitions first (★).
         var order: [String] = []
         var groups: [String: [HubGame]] = [:]
-        for g in games where !heroIds.contains(g.id) {
-            if groups[g.leagueName] == nil { order.append(g.leagueName) }
-            groups[g.leagueName, default: []].append(g)
+        for g in games {
+            let k = g.league.sport.key + g.leagueName
+            if groups[k] == nil { order.append(k) }
+            groups[k, default: []].append(g)
         }
         let followed = hub.prefs.leagues
-        let secs = order.map { name -> HubSection in
-            let gs = SportsHub.liveFirst(groups[name] ?? [])
-            return HubSection(name: name, logo: gs.first?.leagueLogo, followed: gs.first.map { followed.contains($0.league.id) } ?? false, games: gs)
+        let secs = order.map { k -> HubSection in
+            let gs = SportsHub.liveFirst(groups[k] ?? [])
+            return HubSection(key: k, name: gs.first?.leagueName ?? "", logo: gs.first?.leagueLogo,
+                              followed: gs.first.map { followed.contains($0.league.id) } ?? false, games: gs)
         }
         // Favourite competitions first (★), otherwise as ESPN listed them.
         return secs.enumerated().sorted { ($0.element.followed ? 0 : 1, $0.offset) < ($1.element.followed ? 0 : 1, $1.offset) }.map(\.element)
@@ -168,8 +184,11 @@ final class SportsVM: ObservableObject {
     /// Polls the shown sport and day while the games page is open (the caller's task): 60 s with a live game, else
     /// at the next kick-off or 15 min.
     func pollDay() async {
-        let key = "\(sport.key)|\(hub.dayOffset)"
+        let key = "\(gameSports.map(\.key).joined(separator: ","))|\(hub.dayOffset)"
         if shownKey != key { paneManual = false; pane = nil; firstSection = 0; firstCard = [:]; heroIndex = 0; cameFrom = nil }
+        // Opened again: a favourite team's game comes first, not the last game browsed (254c20c).
+        else if reopened && !hub.heroes.isEmpty { paneManual = false; heroIndex = 0 }
+        reopened = false
         shownKey = key
         while !Task.isCancelled {
             let wait = await hub.refreshDay()
@@ -199,11 +218,19 @@ final class SportsVM: ObservableObject {
         if !paneManual { pane = favs.first.map { Pane(game: $0, tv: nil, looked: false) } }
     }
 
-    /// Preview (hold-OK menu, or OK on a card): that game in the pane, playing if a channel shows it now.
+    /// Preview (hold-OK menu, or OK on a card): that game in the pane, playing if a channel shows it now. With favourites,
+    /// it joins the box below them and its card shows (254c20c).
     func preview(_ g: HubGame) {
         paneManual = true
         pane = Pane(game: g, tv: nil, looked: false)
+        showPicked()
         Task { let tv = await onTv(g); if pane?.game.id == g.id { pane = Pane(game: g, tv: tv, looked: true) } }
+    }
+
+    /// The picked game's card is the one the box shows (a favourite's too), unless a box card has the focus.
+    private func showPicked() {
+        if case .hero = focus { return }
+        if let i = heroItems.firstIndex(where: { $0.id == pane?.game.id }), !heroes.isEmpty { heroIndex = i }
     }
 
     /// The favourite team's card focused: its game in the preview (playing if on now, else its score card).
@@ -215,12 +242,13 @@ final class SportsVM: ObservableObject {
     }
 
     /// A card held in focus: its score card in the preview at once, then its channel if one shows it now.
-    func focusPreview(_ g: HubGame) async {
-        if pane?.game.id == g.id { return }
+    func focusPreview(_ g: HubGame) {
         paneManual = true
+        if pane?.game.id == g.id { showPicked(); return }
         pane = Pane(game: g, tv: nil, looked: false)
-        let tv = await onTv(g)
-        if pane?.game.id == g.id { pane = Pane(game: g, tv: tv, looked: true) }
+        showPicked()
+        // Not the dwell's task: moving from the card up to the box must not stop the lookup.
+        Task { let tv = await onTv(g); if pane?.game.id == g.id { pane = Pane(game: g, tv: tv, looked: true) } }
     }
 
     /// A card focused: after a moment (long enough to scroll past it) its game goes in the preview.
@@ -230,7 +258,7 @@ final class SportsVM: ObservableObject {
         dwell = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 250_000_000)
             if Task.isCancelled { return }
-            await self?.focusPreview(g)
+            self?.focusPreview(g)
         }
     }
 
@@ -257,6 +285,7 @@ final class SportsVM: ObservableObject {
     func watchFull(_ ch: LiveChannel) {
         guard let live, let state else { return }
         returning = true
+        live.focused = ch // #88/#99: from SportsHub the guide never focused it, so full screen's info showed the old channel's
         if live.previewingId != ch.id { live.preview(ch) }
         live.watched(ch)
         state.playFullScreen(ch.name, live: true)
@@ -285,19 +314,64 @@ final class SportsVM: ObservableObject {
         let t = await hub.standings(l)
         guard standLeague?.id == l.id else { return }
         tables = t; tablesLoaded = true
-        if l.sport == .football, let t {
+        // Spoiler-free (#90): no recent form.
+        if l.sport == .football, !settings.spoilerFree, let t {
             let ids = Set(t.value.flatMap { $0.rows.map(\.team.id) })
             let f = await hub.form(l, teams: ids)
             if standLeague?.id == l.id { form = f }
         }
     }
 
-    func toggleFavourite(_ sport: HubSport, _ side: HubSide) {
+    /// [league]: the Favourite teams page's: a followed-only competition has no games to show until it's followed, so
+    /// following one of its teams follows it too.
+    func toggleFavourite(_ sport: HubSport, _ side: HubSide, league: HubLeague? = nil) {
         let key = SportsHub.teamKey(sport, side.id)
         let on = hub.prefs.teams.contains { SportsHub.favouriteTeamKey($0) == key }
         update { s in
             if on { s.sportsTeams = s.sportsTeams.filter { SportsHub.favouriteTeamKey($0) != key } }
-            else { s.sportsTeams.insert(SportsHub.favouriteKey(sport, side.id, side.name)) }
+            else {
+                s.sportsTeams.insert(SportsHub.favouriteKey(sport, side.id, side.name))
+                if let l = league, l.optIn { s.sportsLeagues.insert(l.id) }
+            }
+        }
+    }
+
+    // MARK: Game reminders (#96)
+
+    /// While the app is open with SportsHub › Game reminders on (RootView's task): a popup 5 min before a followed team
+    /// plays, with Watch (when the guide shows it), Match details and Dismiss. tvOS can't remind with the app closed.
+    func watchReminders(_ app: AppModel, _ live: LiveModel, _ state: AppState) async {
+        guard app.settings.sportsReminders else { return }
+        if self.app == nil { attach(app, live, state) }
+        let shown = hub.$dueGame.compactMap { $0 }.sink { [weak self] g in self?.remind(g) }
+        // Favourite teams changed in Settings (SportsHub not open): the next check asks for them.
+        let prefs = app.$settings.sink { [weak self] _ in Task { @MainActor in self?.syncPrefs() } }
+        await hub.watchReminders()
+        shown.cancel(); prefs.cancel()
+    }
+
+    private func remind(_ g: HubGame) {
+        Task { [weak self] in
+            guard let self else { return }
+            // Looked up before the popup shows, so focus starts on Watch when there is a channel.
+            let ch = await self.whereToWatch(g).first?.ch
+            let title = "\(g.home.name) v \(g.away.name)", time = clockTime(g.start)
+            let close: () -> Void = { [weak self] in Menus.shared.close(); self?.hub.dueGame = nil }
+            var items: [MenuSpec.Item] = []
+            if let ch {
+                items.append(.init(label: S.s("set_b_watch")) { [weak self] in
+                    close()
+                    guard let self else { return }
+                    // From another screen SportsHub isn't being returned to: it opens on its pills next time.
+                    let onHub: Bool = { switch self.state?.top { case .sports?, .sportsMatch?: return true; default: return false } }()
+                    self.watchFull(ch)
+                    if !onHub { self.returning = false }
+                })
+            }
+            items.append(.init(label: S.s("sports_reminder_match")) { [weak self] in close(); self?.openMatch(g) })
+            items.append(.init(label: S.s("live_reminder_dismiss")) { close() })
+            let body = ch.map { S.s("live_reminder_body", title, time, $0.name) } ?? S.s("sports_reminder_body", title, time)
+            Menus.shared.show(MenuSpec(title: S.s("live_reminder_title") + "\n" + body, items: items, onDismiss: { [weak self] in self?.hub.dueGame = nil }))
         }
     }
 
