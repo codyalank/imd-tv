@@ -243,6 +243,8 @@
         "vodSort": "AZ",
         "vodTabs": true,
         "autoplayNext": true,
+        "homeLive": true,
+        "homeVod": true,
         "parentalOn": true,
         "parentalPin": "pinhash",
         "parentalWord": "wordhash",

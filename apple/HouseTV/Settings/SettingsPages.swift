@@ -421,6 +421,9 @@ struct SettingsBuilder {
         }
         // 1.1.0 port (vod): Auto-play next episode (#71), after the arrow actions as on Android.
         r.append(Rows.toggle("pb.autonext", S.s("set_b_autoplay_next"), S.s("set_b_autoplay_next_expl"), s.autoplayNext) { on in set { $0.autoplayNext = on } })
+        // Home screen cards (#67): the Top Shelf here.
+        r.append(Rows.toggle("pb.homelive", S.s("set_b_home_live"), S.s("tvos_home_live_expl"), s.homeLive) { on in set { $0.homeLive = on } })
+        r.append(Rows.toggle("pb.homevod", S.s("set_b_home_vod"), S.s("tvos_home_vod_expl"), s.homeVod) { on in set { $0.homeVod = on } })
         r.append(Rows.toggle("pb.catchup", S.s("set_b_catch_up"), S.s("set_b_catch_up_expl"), s.catchUpOn) { on in set { $0.catchUpOn = on } })
         r.append(Rows.page("pb.subs", S.s("set_a_page_subtitles"), S.s("set_a_page_subtitles_expl")) { m.push(.sub(.subtitles)) })
         return r

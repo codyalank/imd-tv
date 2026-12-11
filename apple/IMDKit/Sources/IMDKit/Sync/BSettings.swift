@@ -72,6 +72,8 @@ public struct BSettings: BackupWireCodable, Equatable, Sendable {
     // 1.1.0 port (vod): Android's BSettings names.
     public var vodTabs = d.vodTabs
     public var autoplayNext = d.autoplayNext
+    public var homeLive = d.homeLive
+    public var homeVod = d.homeVod
     /// Parental controls: the PIN and backup word as hashes only.
     public var parentalOn = false
     public var parentalPin: String? = nil
@@ -123,6 +125,7 @@ public struct BSettings: BackupWireCodable, Equatable, Sendable {
         .init("epgTextSize", \.epgTextSize), .init("guideLogos", \.guideLogos), .init("guideDisplay", \.guideDisplay),
         .init("vodSort", \.vodSort), .init("parentalOn", \.parentalOn), .init("parentalPin", \.parentalPin),
         .init("vodTabs", \.vodTabs), .init("autoplayNext", \.autoplayNext), // 1.1.0 port (vod)
+        .init("homeLive", \.homeLive), .init("homeVod", \.homeVod),
         .init("parentalWord", \.parentalWord), .init("ageLimit", \.ageLimit), .init("unlockFor", \.unlockFor),
         .init("catchUpOn", \.catchUpOn), .init("holdBackOther", \.holdBackOther), .init("guideTimeoutMin", \.guideTimeoutMin),
         .init("favouritesSortBy", \.favouritesSortBy), .init("showRecent", \.showRecent), .init("railHoldJump", \.railHoldJump),
@@ -154,6 +157,7 @@ public struct BSettings: BackupWireCodable, Equatable, Sendable {
         b.vodTwoRows = s.vodTwoRows; b.titleSize = s.titleSize.rawValue; b.vodTitleSize = s.vodTitleSize.rawValue
         b.epgTextSize = s.epgTextSize.rawValue; b.guideDisplay = s.guideDisplay.rawValue; b.vodSort = s.vodSort.rawValue
         b.vodTabs = s.vodTabs; b.autoplayNext = s.autoplayNext // 1.1.0 port (vod)
+        b.homeLive = s.homeLive; b.homeVod = s.homeVod
         b.parentalOn = s.parentalOn; b.parentalPin = s.parentalPin; b.parentalWord = s.parentalWord; b.ageLimit = s.ageLimit.rawValue
         b.unlockFor = s.unlockFor.rawValue; b.catchUpOn = s.catchUpOn; b.holdBackOther = s.holdBackOther
         b.guideTimeoutMin = s.guideTimeoutMin; b.favouritesSortBy = s.favouritesSortBy?.rawValue
@@ -197,6 +201,7 @@ public struct BSettings: BackupWireCodable, Equatable, Sendable {
         s.guideDisplay = guideDisplay.flatMap(GuideChannelDisplay.init(rawValue:)) ?? (guideLogos ? .LOGO : .NAME)
         s.vodSort = vodSort.flatMap(VodSort.init(rawValue:)) ?? .PLAYLIST
         s.vodTabs = vodTabs; s.autoplayNext = autoplayNext // 1.1.0 port (vod)
+        s.homeLive = homeLive; s.homeVod = homeVod
         s.parentalOn = parentalOn && parentalPin != nil; s.parentalPin = parentalPin; s.parentalWord = parentalWord
         s.ageLimit = ageLimit.flatMap(AgeLimit.init(rawValue:)) ?? .A12
         s.unlockFor = unlockFor.flatMap(UnlockFor.init(rawValue:)) ?? .APP

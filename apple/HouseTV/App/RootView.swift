@@ -7,6 +7,10 @@ struct RootView: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var live: LiveModel
     @ObservedObject var menus = Menus.shared
+    @Environment(\.scenePhase) private var phase
+    /// A Top Shelf card's link that came before start-up finished (#67).
+    @State private var pendingLink: URL?
+    @State private var started = false
 
     private var theme: Theme {
         Theme(id: app.settings.theme, colors: colorsOf(app.settings.theme, app.settings.themeColour, dark: app.settings.themeDark))
@@ -50,6 +54,9 @@ struct RootView: View {
         .onChange(of: state.tab) { _, t in
             if t != .LIVE && t != .SPORTS { MediaPlayer.shared.stop() }
         }
+        // Top Shelf (#67): its snapshot when the app leaves the foreground, and its cards' links.
+        .onChange(of: phase) { _, p in if p != .active && started { TopShelfWriter.publish(app: app, live: live) } }
+        .onOpenURL { url in if started { openLink(url) } else { pendingLink = url } }
         // Show Movies & Series tabs switched off (here or by a sync) while one is open: back to Live (#95).
         .onChange(of: app.settings.vodTabs) { _, on in if !on && (state.tab == .MOVIES || state.tab == .SERIES) { state.selectTab(.LIVE) } }
     }
@@ -83,6 +90,7 @@ struct RootView: View {
     }
 
     private func start() {
+        defer { started = true; if let u = pendingLink { pendingLink = nil; openLink(u) } }
         Menus.shared.close()
         if app.providers.isEmpty { state.stack = [.setup(editId: nil)]; return }
         if let name = UserDefaults.standard.string(forKey: "testprovider"), let p = app.providers.first(where: { $0.name == name }) { app.select(p) }
@@ -102,6 +110,33 @@ struct RootView: View {
             state.playFullScreen(ch.name, live: true)
         } else {
             state.stack = [.live]
+        }
+    }
+
+    /// A Top Shelf card (AppViewModel.homeCard): the last channel full screen, whatever Last channel on start says; or a
+    /// movie's / series' page, Back landing on its tab.
+    private func openLink(_ url: URL) {
+        guard let t = TopShelfTarget(url: url), !app.providers.isEmpty else { return }
+        Menus.shared.close()
+        state.menuFocused = false
+        switch t {
+        case .live:
+            if case .player(_, true) = state.top { return } // already on it (Last channel on start)
+            guard let ch = live.lastChannel() else { state.selectTab(.LIVE); return }
+            state.tab = .LIVE
+            state.stack = [.live]
+            live.startOn(ch)
+            state.playFullScreen(ch.name, live: true)
+        case let .title(provider, kind, remoteId):
+            guard app.providers.contains(where: { $0.id == provider }) else { return }
+            MediaPlayer.shared.stop()
+            let vm = VodModel.shared
+            vm.attach(app)
+            if vm.vodProviderId != provider { vm.vodProviderId = provider; vm.catalogueChanged() }
+            vm.setKind(kind)
+            state.selectTab(kind == .movie ? .MOVIES : .SERIES)
+            let item = vm.title(VodRef(provider: provider, kind: kind, remoteId: remoteId, name: "", poster: nil))
+            state.push(.detail(VodRef(provider: provider, kind: kind, remoteId: remoteId, name: item.name, poster: item.poster)))
         }
     }
 

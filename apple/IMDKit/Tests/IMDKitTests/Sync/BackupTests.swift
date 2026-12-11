@@ -86,6 +86,14 @@ final class BackupTests: XCTestCase {
         XCTAssertTrue(BSettings().toAppSettings().autoplayNext)
     }
 
+    func testHomeCardsUseAndroidKeys() throws { // #67 (Top Shelf on tvOS)
+        var s = AppSettings(); s.homeLive = false
+        let json = try encodeBackup(Backup(playlists: [], settings: .of(s)))
+        XCTAssertTrue(json.contains("\"homeLive\"") && json.contains("\"homeVod\""))
+        let back = try decodeBackup(json).settings.toAppSettings()
+        XCTAssertFalse(back.homeLive); XCTAssertTrue(back.homeVod)
+    }
+
     func testOldPlayerClockAndGuideLogos() {
         var b = BSettings(); b.playerClock = true; b.guideLogos = true
         XCTAssertEqual(.ALL, b.toAppSettings().playerClock)

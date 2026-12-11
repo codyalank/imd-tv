@@ -189,6 +189,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var vodTabs = true
     /// Playback › Auto-play next episode (#71): when an episode ends, the next one starts.
     public var autoplayNext = true
+    /// Home screen cards (#67; on Apple TV the Top Shelf): the last live channel, and Continue watching's titles.
+    public var homeLive = true
+    public var homeVod = true
     public var parentalOn = false
     public var parentalPin: String? = nil
     public var parentalWord: String? = nil
@@ -243,6 +246,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         titleSize = v("titleSize", titleSize); vodTitleSize = v("vodTitleSize", vodTitleSize); epgTextSize = v("epgTextSize", epgTextSize)
         guideDisplay = v("guideDisplay", guideDisplay); vodSort = v("vodSort", vodSort); parentalOn = v("parentalOn", parentalOn)
         vodTabs = v("vodTabs", vodTabs); autoplayNext = v("autoplayNext", autoplayNext) // 1.1.0 port (vod)
+        homeLive = v("homeLive", homeLive); homeVod = v("homeVod", homeVod)
         parentalPin = v("parentalPin", parentalPin); parentalWord = v("parentalWord", parentalWord); ageLimit = v("ageLimit", ageLimit)
         unlockFor = v("unlockFor", unlockFor); catchUpOn = v("catchUpOn", catchUpOn); headerSize = v("headerSize", headerSize)
         previewFade = v("previewFade", previewFade); themeLooks = v("themeLooks", themeLooks); guidesOff = v("guidesOff", guidesOff)
