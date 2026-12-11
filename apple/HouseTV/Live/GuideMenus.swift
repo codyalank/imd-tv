@@ -169,11 +169,11 @@ struct GuideMenus {
                 ? [.init(label: S.s(query.isEmpty ? "live_picker_none_same" : "live_picker_none_match"), enabled: false) {}]
                 : choices.map { c in
                     switch c {
-                    case .channel(let d):
-                        let n = vm.liveChannel(ch.provider, d).name + (cats[d.categoryRemoteId ?? ""].map { " · \($0)" } ?? "")
+                    case .channel(let d, let on):
+                        let n = vm.liveChannel(ch.provider, d).name + (cats[d.categoryRemoteId ?? ""].map { " · \($0)" } ?? "") + nowNote(on)
                         return MenuSpec.Item(label: n) { app.guide.useGuide(ch.provider, ch.ch.remoteId, from: d.remoteId, edits: app.edits); close(); vm.reloadProgrammes() }
-                    case .source(let s):
-                        return MenuSpec.Item(label: "\(s.name) · \(s.source)") {
+                    case .source(let s, let on):
+                        return MenuSpec.Item(label: "\(s.name) · \(s.source)" + nowNote(on)) {
                             app.guide.useGuide(ch.provider, ch.ch.remoteId, sourceId: s.sourceId, xmltvId: s.xmltvId, edits: app.edits); close(); vm.reloadProgrammes()
                         }
                     }
@@ -182,6 +182,9 @@ struct GuideMenus {
             menus.replace(id, with: spec)
         }
     }
+
+    /// #48: "Now: …" after a Use guide from… row (Android's second line; these menus have one).
+    private func nowNote(_ title: String?) -> String { title.map { "   —   " + S.s("live_picker_now", $0) } ?? "" }
 
     // MARK: merges
 

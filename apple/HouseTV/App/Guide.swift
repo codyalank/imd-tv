@@ -184,7 +184,8 @@ final class AppGuide: ObservableObject, GuideData {
 
     // MARK: Guide options (Use guide from…, Remove guide, guide time offset)
 
-    enum Choice { case channel(Channel), source(EpgSourceChannel) }
+    /// A row and what its guide says is on now (#48, "Now: …"), nil when nothing.
+    enum Choice { case channel(Channel, String?), source(EpgSourceChannel, String?) }
 
     func link(_ provider: String, _ channel: String) -> EpgLink? { try? store?.link(provider: provider, channel: channel) }
 
@@ -207,8 +208,20 @@ final class AppGuide: ObservableObject, GuideData {
             let sources = (try? store.sources(provider: provider)) ?? []
             let rows = sources.flatMap { (try? store.epgChannels(sourceId: $0.id)) ?? [] }.filter { useful(epgChannelKey($0.sourceId, $0.xmltvId)) }
             let labels = Dictionary(sources.map { ($0.id, $0.name ?? URL(string: $0.url)?.host ?? $0.url) }, uniquingKeysWith: { a, _ in a })
-            return guideDonors(ch, withGuide: withGuide, query: query).map { Choice.channel($0) }
-                + sourceChannelChoices(target: ch.name, rows: rows, labels: labels, query: query).map { Choice.source($0) }
+            let donors = guideDonors(ch, withGuide: withGuide, query: query)
+            let picks = sourceChannelChoices(target: ch.name, rows: rows, labels: labels, query: query)
+            // #48: what each guide says is on now, at the time this channel would show it (its own offset, else the source's).
+            let wanted = Set(donors.compactMap { keys[$0.remoteId] } + picks.map { epgChannelKey($0.sourceId, $0.xmltvId) })
+            let own = (try? store.channelOffsets(provider: provider))?[ch.remoteId]
+            let offsets = Dictionary(sources.map { ($0.id, own ?? $0.offsetMinutes) }, uniquingKeysWith: { a, _ in a })
+            var onNow: [String: String] = [:]
+            let now = guideNowMs()
+            for (off, ks) in Dictionary(grouping: wanted, by: { k in offsets[Int64(k.split(separator: "|").first ?? "") ?? -1] ?? 0 }) {
+                let t = now - Int64(off) * 60_000
+                for r in (try? store.window(keys: Array(ks), from: t, to: t + 1)) ?? [] where r.start <= t && t < r.stop { onNow[r.channelKey] = r.title }
+            }
+            return donors.map { Choice.channel($0, keys[$0.remoteId].flatMap { onNow[$0] }) }
+                + picks.map { Choice.source($0, onNow[epgChannelKey($0.sourceId, $0.xmltvId)]) }
         }.value
     }
 
