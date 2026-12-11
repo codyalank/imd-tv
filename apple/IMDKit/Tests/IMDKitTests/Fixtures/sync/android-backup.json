@@ -186,6 +186,8 @@
         "subtitleLanguage": "fr",
         "recordingOn": true,
         "recordTo": "SMB",
+        "multiPip": false,
+        "externalPlayer": false,
         "startEarlyMin": 2,
         "endLateMin": 10,
         "keepAwake": true,

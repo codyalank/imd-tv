@@ -36,6 +36,9 @@ public struct BSettings: BackupWireCodable, Equatable, Sendable {
     public var recordingOn = d.recordingOn
     /// INTERNAL / USB / SMB (not in the Swift AppSettings yet: carried through here).
     public var recordTo = "INTERNAL"
+    /// 1.1.0 port: Android-only (Multi-Watch picture in picture, external player): carried through like recordTo.
+    public var multiPip = false
+    public var externalPlayer = false
     public var startEarlyMin = d.startEarlyMin
     public var endLateMin = d.endLateMin
     public var keepAwake = d.keepAwake
@@ -128,7 +131,7 @@ public struct BSettings: BackupWireCodable, Equatable, Sendable {
         .init("logoOrder", \.logoOrder), .init("guideOrder", \.guideOrder), .init("borrowSiblingGuide", \.borrowSiblingGuide),
         .init("hideHeaderChannels", \.hideHeaderChannels), .init("showDateTime", \.showDateTime), .init("showPing", \.showPing),
         .init("subtitlesOn", \.subtitlesOn), .init("subtitleLanguage", \.subtitleLanguage), .init("recordingOn", \.recordingOn),
-        .init("recordTo", \.recordTo), .init("startEarlyMin", \.startEarlyMin), .init("endLateMin", \.endLateMin),
+        .init("recordTo", \.recordTo), .init("multiPip", \.multiPip), .init("externalPlayer", \.externalPlayer), .init("startEarlyMin", \.startEarlyMin), .init("endLateMin", \.endLateMin),
         .init("keepAwake", \.keepAwake), .init("smbServer", \.smbServer), .init("smbShare", \.smbShare), .init("smbFolder", \.smbFolder),
         .init("smbUser", \.smbUser), .init("playlistUpdateHours", \.playlistUpdateHours), .init("sportsTab", \.sportsTab),
         // 1.1.0 port (sports)
@@ -204,7 +207,7 @@ public struct BSettings: BackupWireCodable, Equatable, Sendable {
         b.descScrollSec = s.descScrollSec; b.logoSize = s.logoSize.rawValue; b.playlistInPlayer = s.playlistInPlayer
         b.playlistInGuide = s.playlistInGuide; b.railDocked = s.railDocked; b.okFullScreen = s.okFullScreen; b.nameGuideAuto = s.nameGuideAuto
         b.matchFrameRate = s.matchFrameRate // 1.1.0 port (player)
-        if let c = carry { b.recordTo = c.recordTo; b.smbServer = c.smbServer; b.smbShare = c.smbShare; b.smbFolder = c.smbFolder; b.smbUser = c.smbUser }
+        if let c = carry { b.multiPip = c.multiPip; b.externalPlayer = c.externalPlayer; b.recordTo = c.recordTo; b.smbServer = c.smbServer; b.smbShare = c.smbShare; b.smbFolder = c.smbFolder; b.smbUser = c.smbUser }
         return b
     }
 
