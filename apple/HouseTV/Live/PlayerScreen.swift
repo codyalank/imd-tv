@@ -25,6 +25,7 @@ struct PlayerScreen: View {
             if let vm, overlay { LiveOverlay(vm: vm) }
             if !live && controls { VodControls(title: title, seekTo: seekPreview, onPlayEverywhere: onPlayEverywhere) }
             if player.buffering && player.error == nil { Spinner(size: 40.dp) }
+            if live && player.shifting && !overlay { ShiftBadge(lastKey: lastKey) } // live pause (#79)
             if showClock { PlayerClockView().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(.top, 27.dp).padding(.trailing, 48.dp) }
             if let err = player.error {
                 Text(S.s("live_err_cant_play", vm?.focused?.name ?? title, err)).foregroundStyle(.white).font(.inter(14))
@@ -40,6 +41,8 @@ struct PlayerScreen: View {
             if let vm, !vm.typed.isEmpty { NumberBox(text: vm.typed) }
         }
         .onKeys { e in handle(e) }
+        // Leaving full screen: the channel plays on (behind live) in the guide's preview (#79).
+        .onDisappear { if live { player.shiftPause(false) } }
         .task(id: lastKey) {
             if overlay || controls {
                 try? await Task.sleep(nanoseconds: 5_000_000_000)
@@ -58,6 +61,11 @@ struct PlayerScreen: View {
 
     private func liveKey(_ e: KeyEvent, _ vm: LiveModel) -> Bool {
         if vm.numberKey(e, fullScreen: true) { return true }
+        // Live pause (#79): Play/Pause pauses, with or without the overlay.
+        if e.key == .playPause && player.shifting {
+            if e.isDown && e.repeatCount == 0 { player.shiftPause(!(player.shift?.paused ?? player.paused)) }
+            return true
+        }
         if overlay {
             if e.key == .back { if e.isDown { overlay = false }; return true }
             return false // the overlay's own handler
@@ -184,6 +192,7 @@ struct LiveOverlay: View {
     @EnvironmentObject var app: AppModel
     @Environment(\.theme) private var theme
     @State private var index = 0
+    @State private var hold = ScanHold()
 
     var body: some View {
         if let ch = vm.channels.first(where: { $0.id == vm.focused?.id }) ?? vm.focused {
@@ -193,6 +202,7 @@ struct LiveOverlay: View {
             let next = progs.first { $0.start >= (cur?.stop ?? now) }
             let progress = cur.map { min(max(Double(now - $0.start) / Double($0.stop - $0.start), 0), 1) }
             let recents = vm.recents
+            let k = player.shifting ? ShiftButtons.count : 0 // live pause buttons after the cog (#79)
             let titleScale = app.settings.titleSize.scale
             ZStack(alignment: .topLeading) {
                 LinearGradient(stops: [.init(color: Color(argb: 0x99000000), location: 0), .init(color: .clear, location: 0.18)], startPoint: .top, endPoint: .bottom)
@@ -245,9 +255,10 @@ struct LiveOverlay: View {
                             Image("ic_tab_settings").renderingMode(.template).resizable().scaledToFit().frame(width: 26.dp, height: 26.dp)
                                 .foregroundStyle(index == 0 ? theme.colors.onFocus.color : .white)
                         }
+                        if k > 0 { ShiftButtons(focus: (1...k).contains(index) ? index - 1 : nil) }
                         if !recents.isEmpty { Rectangle().fill(Color(argb: 0x4DFFFFFF)).frame(width: 1.dp).padding(.horizontal, 4.dp).padding(.vertical, 12.dp) }
                         ForEach(Array(recents.prefix(8).enumerated()), id: \.element.id) { i, r in
-                            let f = index == i + 1
+                            let f = index == i + 1 + k
                             let rp = (vm.recentProgrammes[r.id] ?? []).first { $0.start <= now && now < $0.stop }
                             card(focused: f, width: 190) {
                                 let fg: Color = f ? theme.colors.onFocus.color : .white
@@ -269,14 +280,16 @@ struct LiveOverlay: View {
                     .padding(.horizontal, 48.dp).padding(.top, 14.dp).padding(.bottom, 24.dp)
                 }
             }
+            .onAppear { if k > 0 { index = 2 } } // OK, OK pauses (#79)
             .onKeys { e in
-                let n = min(recents.count, 8)
+                let n = min(recents.count, 8) + k
+                if e.key == .select, index >= 1, index <= k { ShiftButtons.press(index - 1, e, hold: hold); return true }
                 switch e.key {
                 case .left: if e.isDown { index = max(0, index - 1) }
                 case .right: if e.isDown { index = min(n, index + 1) }
                 case .select:
                     if !e.isDown && e.repeatCount == 0 {
-                        if index == 0 { playerMenu(ch) } else if recents.indices.contains(index - 1) { vm.switchTo(recents[index - 1]) }
+                        if index == 0 { playerMenu(ch) } else if recents.indices.contains(index - 1 - k) { vm.switchTo(recents[index - 1 - k]) }
                     }
                 case .up, .down: break
                 default: return false
