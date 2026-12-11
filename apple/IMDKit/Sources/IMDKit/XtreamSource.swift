@@ -107,6 +107,16 @@ public actor XtreamSource: PlaylistSource {
         return n
     }
 
+    /// The zone catch-up start times are in (server_info: its named zone, checked against its clock, see `serverZone`);
+    /// nil when unknown or the call fails.
+    public func serverTimeZone() async -> TimeZone? {
+        guard let d = try? await get(nil), let i = (try? decode(d))?["server_info"] else { return nil }
+        let z = serverZone(name: i["timezone"]?.text, timeNow: i["time_now"]?.text, timestampNow: i["timestamp_now"]?.text.flatMap { Int64($0) })
+        NSLog("Xtream: server time zone %@, clock %@ at %@: using %@ (%ld min)", i["timezone"]?.text ?? "-", i["time_now"]?.text ?? "-",
+              i["timestamp_now"]?.text ?? "-", z?.identifier ?? "-", (z?.secondsFromGMT() ?? 0) / 60)
+        return z
+    }
+
     /// List endpoints sometimes return `{}` or `null` instead of `[]`.
     func list(_ action: String) async throws -> [JSONValue] {
         try await ensureAuth()
@@ -125,13 +135,18 @@ public actor XtreamSource: PlaylistSource {
 
     public func liveChannels() async throws -> [Channel] {
         let ext = format == .hls ? "m3u8" : "ts"
-        return try await list("get_live_streams").compactMap { s in
+        let all = try await list("get_live_streams")
+        let archive = all.filter { $0["tv_archive"]?.int == 1 }
+        NSLog("Xtream: %ld live channels, %ld with catch-up (%ld without a length)", all.count, archive.count,
+              archive.filter { ($0["tv_archive_duration"]?.int ?? 0) <= 0 }.count)
+        return all.compactMap { s in
             guard let id = s["stream_id"]?.text else { return nil }
             let days = s["tv_archive_duration"]?.int
             return Channel(remoteId: id, categoryRemoteId: s["category_id"]?.text, name: s["name"]?.text ?? id,
                            logo: s["stream_icon"]?.text, number: s["num"]?.int, tvgId: s["epg_channel_id"]?.text,
                            streamUrl: streamUrl("live", "\(id).\(ext)"),
-                           archiveDays: (s["tv_archive"]?.int == 1 && (days ?? 0) > 0) ? days : nil)
+                           // Archive on with no length (#75): offered for a week, as for an M3U channel that doesn't say.
+                           archiveDays: s["tv_archive"]?.int == 1 ? ((days ?? 0) > 0 ? days : 7) : nil)
         }
     }
 
