@@ -54,6 +54,29 @@ public func nextEpisode(_ episodes: [Episode], _ rows: [WatchRow]) -> NextEpisod
     return NextEpisode(episode: i + 1 < eps.count ? eps[i + 1] : first, startMs: 0, resume: false)
 }
 
+/// The Next episode button shows this long before the end (#71); nothing under `NEXT_MIN_MS` long gets one.
+public let NEXT_MS: Int64 = 25_000
+let NEXT_MIN_MS: Int64 = 120_000
+
+/// How far across the Next episode button its shade is (0–1); nil = not in the last `NEXT_MS`. Follows the position:
+/// a pause holds it, a seek back hides it.
+public func nextShade(positionMs: Int64, durationMs: Int64) -> Double? {
+    guard durationMs >= NEXT_MIN_MS, positionMs >= durationMs - NEXT_MS else { return nil }
+    return min(max(Double(positionMs - (durationMs - NEXT_MS)) / Double(NEXT_MS), 0), 1)
+}
+
+/// The episode after `remoteId`, into the next season; nil after the last (#71).
+public func episodeAfter(_ episodes: [Episode], _ remoteId: String) -> Episode? {
+    let eps = episodes.sorted { ($0.season, $0.number) < ($1.season, $1.number) }
+    guard let i = eps.firstIndex(where: { $0.remoteId == remoteId }), i + 1 < eps.count else { return nil }
+    return eps[i + 1]
+}
+
+/// Skip intro shows while the position is inside the intro (#71), not in its last second (the jump would be nothing).
+public func inIntro(positionMs: Int64, _ intro: ClosedRange<Int64>) -> Bool {
+    positionMs >= intro.lowerBound && positionMs < intro.upperBound - 1_000
+}
+
 /// Continue watching for `kind`: movies left part-way, series with an episode in progress or one watched in the last
 /// 30 days (the next is due). Newest first, one per title. `rows` any order.
 public func continueWatching(_ rows: [WatchRow], kind: Kind, now: Int64) -> [String] {

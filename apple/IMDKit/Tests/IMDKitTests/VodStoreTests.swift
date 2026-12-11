@@ -127,6 +127,31 @@ final class WatchProgressTests: XCTestCase {
         XCTAssertEqual(nextEpisode(eps, [row("c", 5, done: true), row("gone", 9, done: false)]).map(\.episode.remoteId), "a")
     }
 
+    func testNextShadeSweepsOverTheLast25Seconds() { // NextShadeTest.kt (#71)
+        let len: Int64 = 1_500_000
+        XCTAssertNil(nextShade(positionMs: len - 25_001, durationMs: len))
+        XCTAssertEqual(nextShade(positionMs: len - 25_000, durationMs: len), 0)
+        XCTAssertEqual(nextShade(positionMs: len - 12_500, durationMs: len), 0.5)
+        XCTAssertEqual(nextShade(positionMs: len + 10, durationMs: len), 1)
+        XCTAssertNil(nextShade(positionMs: 60_000, durationMs: 61_000)) // too short
+        XCTAssertNil(nextShade(positionMs: 0, durationMs: 0)) // length unknown
+    }
+
+    func testNextEpisodeRunsIntoTheNextSeasonAndStopsAtTheLast() { // WatchProgressTest.kt (#71)
+        let eps = [ep("s2e1", 2, 1), ep("s1e2", 1, 2), ep("s1e1", 1, 1)]
+        XCTAssertEqual(episodeAfter(eps, "s1e1")?.remoteId, "s1e2")
+        XCTAssertEqual(episodeAfter(eps, "s1e2")?.remoteId, "s2e1")
+        XCTAssertNil(episodeAfter(eps, "s2e1"))
+        XCTAssertNil(episodeAfter(eps, "gone"))
+    }
+
+    func testInIntro() {
+        XCTAssertFalse(inIntro(positionMs: 59_999, 60_000...90_000))
+        XCTAssertTrue(inIntro(positionMs: 60_000, 60_000...90_000))
+        XCTAssertTrue(inIntro(positionMs: 88_999, 60_000...90_000))
+        XCTAssertFalse(inIntro(positionMs: 89_000, 60_000...90_000))
+    }
+
     func testContinueWatchingAndFraction() {
         let now: Int64 = 100 * 24 * 3_600_000
         let rows = [

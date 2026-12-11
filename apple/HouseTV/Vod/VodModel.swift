@@ -357,14 +357,100 @@ final class VodModel: ObservableObject {
     private struct Watching { var provider: String; var title: VodTitle; var episode: String; var url: String; var pos: Int64 = 0; var dur: Int64 = 0; var savedAt = Date() }
     private var watching: Watching?
 
-    /// Plays `url` (a saved link) from `startMs` and remembers where it's left (WatchProgress).
-    func play(_ url: String, item: VodTitle, episode: String = "", title: String, startMs: Int64, state: AppState) {
+    /// Plays `url` (a saved link) from `startMs` and remembers where it's left (WatchProgress). `push` false: the player
+    /// page is already up (the next episode, #71) and only its title changes.
+    func play(_ url: String, item: VodTitle, episode: String = "", title: String, startMs: Int64, state: AppState, push: Bool = true) {
         guard let app, let p = provider else { return }
         save()
         let req = streamRequest(url, userAgent: p.userAgent, login: app.login(for: p))
         MediaPlayer.shared.play(req, startMs: startMs)
         watching = Watching(provider: p.id, title: item, episode: episode, url: req.url, pos: startMs)
-        state.playFullScreen(title, live: false)
+        startedEpisode(req.url, provider: p, item: item, episode: episode, state: state)
+        if push { state.playFullScreen(title, live: false) }
+        else if case .player(_, false) = state.top { state.stack[state.stack.count - 1] = .player(title: title, live: false) }
+    }
+
+    // MARK: skip intro and next episode (#71)
+
+    /// The link playing and where its intro is (ms).
+    @Published private(set) var intro: (url: String, range: ClosedRange<Int64>)?
+    private var introTask: Task<Void, Never>?
+    /// The episode started last: its link, series and remoteId.
+    private var playingEpisode: (url: String, item: VodTitle, episode: String)?
+    /// Back on the Next episode button: this link ends without starting the next, and the button stays away.
+    @Published private(set) var stayedOn: String?
+    private weak var playState: AppState?
+
+    private func startedEpisode(_ url: String, provider p: Provider, item: VodTitle, episode: String, state: AppState) {
+        playState = state
+        introTask?.cancel()
+        intro = nil
+        if p.type.mediaServer && item.kind == .series && !episode.isEmpty, let src = source() {
+            introTask = Task { [weak self] in
+                do {
+                    guard let r = try await src.intro(id: episode), !Task.isCancelled else { return }
+                    self?.intro = (url, r)
+                } catch { NSLog("HouseTV: no intro markers: %@", "\(error)") }
+            }
+        }
+        stayedOn = nil
+        playingEpisode = item.kind == .series ? (url, item, episode) : nil
+    }
+
+    /// The episode after the one playing from `url`; nil = the last one, or not an episode.
+    func nextAfter(_ url: String?) -> Episode? {
+        guard let p = playingEpisode, p.url == url else { return nil }
+        return episodeAfter(detail(p.item)?.episodes ?? [], p.episode)
+    }
+
+    /// The episode at `url` ended (or, `pressed`, the Next episode button): starts the one after it. False = Auto-play
+    /// off (the button works with it off too), Back pressed on the button, the last one, or not an episode.
+    @discardableResult
+    func playNext(_ url: String, pressed: Bool = false) -> Bool {
+        if !pressed && (!settings.autoplayNext || url == stayedOn) { return false }
+        guard let p = playingEpisode, p.url == url, let next = nextAfter(url), let state = playState else { return false }
+        stayedOn = nil
+        save() // the one that ended counts as watched before the player moves on
+        play(next.streamUrl, item: p.item, episode: next.remoteId, title: S.s("vod_episode_title", p.item.name, next.season, next.number),
+             startMs: 0, state: state, push: false)
+        return true
+    }
+
+    func stayOn(_ url: String) { stayedOn = url }
+
+    /// What the movie player offers bottom right now: Skip intro while inside the intro, else Next episode in the last
+    /// 25 s (`countdown` = it starts by itself; `shade` how far the countdown got, 0–1).
+    enum PlayerOffer: Equatable { case skipIntro(to: Int64), next(countdown: Bool, shade: Double) }
+    func playerOffer(url: String?, positionMs: Int64, durationMs: Int64?, failed: Bool) -> PlayerOffer? {
+        guard let url else { return nil }
+        if let i = intro, i.url == url, inIntro(positionMs: positionMs, i.range) { return .skipIntro(to: i.range.upperBound) }
+        guard !failed, stayedOn != url, nextAfter(url) != nil, let shade = nextShade(positionMs: positionMs, durationMs: durationMs ?? 0) else { return nil }
+        return .next(countdown: settings.autoplayNext, shade: shade)
+    }
+
+    /// The movie player's keys for the offer: OK takes it while the controls are hidden, or at the end (the controls
+    /// may be up then: OK still plays the next one, cac9d40); Back on Next episode stays on this one. True = consumed.
+    func playerKey(_ e: KeyEvent, controlsShown: Bool) -> Bool {
+        let player = MediaPlayer.shared
+        let pos = player.positionMs, dur = player.durationMs
+        guard let offer = playerOffer(url: player.playingUrl, positionMs: pos, durationMs: dur, failed: player.error != nil),
+              let url = player.playingUrl else { return false }
+        let ended = (dur ?? 0) > 0 && pos >= (dur ?? 0) - 1_000
+        switch e.key {
+        case .select where !controlsShown || ended:
+            if !e.isDown && e.repeatCount == 0 {
+                switch offer {
+                case .skipIntro(let to): player.seek(toMs: to)
+                case .next: playNext(url, pressed: true)
+                }
+            }
+            return true
+        case .back where !controlsShown:
+            guard case .next = offer else { return false }
+            if e.isDown { stayOn(url) }
+            return true
+        default: return false
+        }
     }
 
     /// Follows the shared player: positions while our stream plays, a save every 30 s and when it stops or changes.
@@ -382,6 +468,13 @@ final class VodModel: ObservableObject {
             MainActor.assumeIsolated {
                 guard let self, var w = self.watching, player.playingUrl == w.url, let d, d > 0 else { return }
                 w.dur = d; self.watching = w
+            }
+        }.store(in: &bag)
+        // An episode played to its end: Auto-play next episode (#71), only on the movie player.
+        player.ended.sink { [weak self] url in
+            MainActor.assumeIsolated {
+                guard let self, case .player(_, false)? = self.playState?.top else { return }
+                self.playNext(url)
             }
         }.store(in: &bag)
         // @Published sends before the change: `url` is the new value, the stored position still the last one played.

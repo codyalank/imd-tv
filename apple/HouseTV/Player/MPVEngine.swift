@@ -133,6 +133,7 @@ final class MPVEngine: PlaybackEngine {
             // MPV_END_FILE_REASON_ERROR = 4
             if reason == 4 { owner.engineFailed(self, String(cString: mpv_error_string(err))) }
             else if reason == 0, lastDur == nil { owner.engineFailed(self, "The stream ended") } // live stream dropped
+            else if reason == 0 { owner.engineEnded(self) } // a film or episode played to its end (#71)
         case .log(let s):
             NSLog("HouseTV mpv %@", s.trimmingCharacters(in: .whitespacesAndNewlines))
         }
