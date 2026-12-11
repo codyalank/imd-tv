@@ -15,17 +15,51 @@ public struct StremioError: LocalizedError, Equatable, Sendable {
 /// Saved instead of a stream link: the stream is looked up when it plays (add-ons answer per title). "stremio:movie/tt123".
 public let STREMIO_PLAY = "stremio:"
 
-/// House TV: a "key" that is really a list of add-on manifest links (no account).
+/// Saved in place of an account key: add-ons added by their addresses (#42, for Nuvio users), newline-joined after this
+/// prefix (Android 1.1.0's form; they may hold keys of their own). The add-on playlist's address is `STREMIO_ADDONS_URL`.
+public let STREMIO_ADDONS = "addons:"
+/// The add-on playlist's address (its add-ons are kept with the sign-ins): one such playlist, more add-ons join it.
+public let STREMIO_ADDONS_URL = "stremio:addons"
+/// Stremio's own title catalog: with stream add-ons only there would be nothing to list.
+public let CINEMETA = "https://v3-cinemeta.strem.io/manifest.json"
+
+/// A "key" that is really a list of add-on manifest links (no account): Android's `addons:` form, or House TV's older
+/// raw link list (pasted in the email box), which boxes synced before 1.1.0 still hold.
 public func isStremioAddonList(_ key: String) -> Bool {
     let t = key.drop(while: { $0.isWhitespace })
-    return t.hasPrefix("http://") || t.hasPrefix("https://")
+    return t.hasPrefix(STREMIO_ADDONS) || t.hasPrefix("http://") || t.hasPrefix("https://")
 }
 
-/// The manifest links in `list` (one per line or space).
+/// The manifest links in `list` (one per line or space; `addons:` prefix or not).
 public func stremioAddonUrls(_ list: String) -> [String] {
-    list.split(whereSeparator: { $0.isWhitespace }).map { String($0) }.filter(isStremioAddonList).map { u in
-        u.hasPrefix("stremio://") ? "https://" + u.dropFirst("stremio://".count) : u
-    }
+    var t = Substring(list.trimmingCharacters(in: .whitespacesAndNewlines))
+    if t.hasPrefix(STREMIO_ADDONS) { t = t.dropFirst(STREMIO_ADDONS.count) }
+    return t.split(whereSeparator: { $0.isWhitespace }).map { u in
+        u.hasPrefix("stremio://") ? "https://" + u.dropFirst("stremio://".count) : String(u)
+    }.filter { $0.hasPrefix("http://") || $0.hasPrefix("https://") }
+}
+
+/// The key for add-ons at `urls`, as Android saves it (#42).
+public func stremioAddonsKey(_ urls: [String]) -> String { STREMIO_ADDONS + urls.joined(separator: "\n") }
+
+/// `key` with one more add-on (Android's playlist page row "Add another add-on"): a legacy raw list becomes the new form.
+public func stremioAddonsKey(_ key: String, adding url: String) -> String {
+    var urls = stremioAddonUrls(key)
+    if !urls.contains(url) { urls.append(url) }
+    return stremioAddonsKey(urls)
+}
+
+/// "stremio://host/…/manifest.json", a host or a configure page → its manifest's address; nil if it can't be one (#42).
+public func stremioAddonManifest(_ typed: String) -> String? {
+    var t = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+    if t.hasPrefix("stremio://") { t = "https://" + t.dropFirst("stremio://".count) }
+    if !t.hasPrefix("http://") && !t.hasPrefix("https://") { t = "https://" + t }
+    var base = String(t.prefix { $0 != "#" })
+    while base.hasSuffix("/") { base.removeLast() }
+    if base.hasSuffix("/configure") { base.removeLast("/configure".count) }
+    let u = base.prefix { $0 != "?" }.hasSuffix("/manifest.json") ? base : base + "/manifest.json"
+    guard !u.contains(" "), let c = URLComponents(string: u), !(c.host ?? "").isEmpty else { return nil }
+    return u
 }
 
 // MARK: - JSON helpers
@@ -187,15 +221,38 @@ public struct StremioAuth: Sendable {
         return key
     }
 
-    /// House TV: add-ons by address, no Stremio account. `list` holds manifest links (AIOStreams etc.), one per line or
-    /// space; a link that fails is an error, not skipped.
+    /// One add-on, from its manifest's address (#42).
+    public func addon(_ url: String) async throws -> StremioAddon {
+        let a = StremioAddon.of(transportUrl: url, manifest: try await call(try stremioGet(url)))
+        if a.id.isEmpty { throw StremioError(code: 0, text: "not an add-on") }
+        return a
+    }
+
+    /// Add-ons by address, no Stremio account (#42). `list` holds manifest links (AIOStreams, Nuvio's…), `addons:` form or
+    /// one per line or space. Fetched together, kept in order; one that doesn't answer is left out (as Android), and
+    /// only none answering is an error.
     public func addonsAt(_ list: String) async throws -> [StremioAddon] {
-        var out: [StremioAddon] = []
-        for u in stremioAddonUrls(list) {
-            let url: String
-            if u.hasSuffix("/manifest.json") { url = u } else { var t = u; while t.hasSuffix("/") { t.removeLast() }; url = t + "/manifest.json" }
-            out.append(.of(transportUrl: url, manifest: try await call(try stremioGet(url))))
+        let urls = stremioAddonUrls(list).map { u -> String in
+            if u.hasSuffix("/manifest.json") { return u }
+            var t = u; while t.hasSuffix("/") { t.removeLast() }; return t + "/manifest.json"
         }
+        var got = [Result<StremioAddon, Error>?](repeating: nil, count: urls.count)
+        await withTaskGroup(of: (Int, Result<StremioAddon, Error>).self) { g in
+            for (i, u) in urls.enumerated() { g.addTask { do { return (i, .success(try await self.addon(u))) } catch { return (i, .failure(error)) } } }
+            for await (i, r) in g { got[i] = r }
+        }
+        var out: [StremioAddon] = [], firstError: Error?
+        for (i, r) in got.enumerated() {
+            switch r {
+            case .success(let a)?: out.append(a)
+            case .failure(let e)?:
+                // Only the host: the rest of the address can hold the add-on's keys.
+                NSLog("IMDKit: Stremio add-on not loaded: %@ %@", URLComponents(string: urls[i])?.host ?? "?", "\(e)")
+                if firstError == nil { firstError = e }
+            case nil: break
+            }
+        }
+        if out.isEmpty { throw firstError ?? StremioError(code: 0, text: "no add-on answered") }
         return out
     }
 

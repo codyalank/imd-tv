@@ -205,6 +205,37 @@ final class StremioSourceTests: XCTestCase {
         XCTAssertTrue(server.puts.isEmpty)
     }
 
+    // #42: Android 1.1.0's "addons:" key (newline-joined manifest links); one that doesn't answer is left out.
+    func testAddonsByUrlInAndroidsForm() async throws {
+        let urls = ["/cm/manifest.json", "/dir/manifest.json", "/gone/manifest.json"].map { Self.host + $0 }
+        let key = stremioAddonsKey(urls)
+        XCTAssertEqual(key, "addons:" + urls.joined(separator: "\n"))
+        XCTAssertTrue(isStremioAddonList(key))
+        XCTAssertEqual(urls, stremioAddonUrls(key))
+        let got = try await auth().addons(key)
+        XCTAssertEqual(["cinemeta", "direct"], got.map(\.id))
+        let src = StremioSource(authKey: key, auth: auth(), retryDelayMs: 1)
+        let movies = try await src.movies()
+        XCTAssertEqual(53, movies.count)
+        let resume = try await src.resumePoints()
+        XCTAssertTrue(resume.isEmpty)
+        try await src.reportProgress(ProgressReport(kind: .movie, remoteId: "tt1", episode: "", positionMs: 900_000, durationMs: 5_400_000, watched: false, title: "Film", poster: nil))
+        XCTAssertTrue(server.puts.isEmpty && !server.paths.contains { $0.hasPrefix("/api/") })
+        do { _ = try await auth().addons(stremioAddonsKey([urls[2]])); XCTFail() } catch {}
+        // Another add-on joins the key; a legacy raw list becomes Android's form.
+        XCTAssertEqual(stremioAddonsKey(key, adding: "https://x/manifest.json"), key + "\nhttps://x/manifest.json")
+        XCTAssertEqual(stremioAddonsKey(key, adding: urls[0]), key)
+        XCTAssertEqual(stremioAddonsKey("https://a/manifest.json", adding: "https://b/manifest.json"), "addons:https://a/manifest.json\nhttps://b/manifest.json")
+    }
+
+    func testAddonAddressesAsPeopleTypeThem() { // StremioSourceTest.kt addOnAddressesAsPeopleTypeThem (#42)
+        XCTAssertEqual("https://a.b/manifest.json", stremioAddonManifest("a.b"))
+        XCTAssertEqual("https://a.b/k=1/manifest.json", stremioAddonManifest("stremio://a.b/k=1/manifest.json"))
+        XCTAssertEqual("http://10.0.0.2:7000/manifest.json", stremioAddonManifest(" http://10.0.0.2:7000/ "))
+        XCTAssertEqual("https://a.b/c/manifest.json", stremioAddonManifest("https://a.b/c/configure"))
+        XCTAssertNil(stremioAddonManifest("not an address"))
+    }
+
     func testBadAddonLinkIsAnError() async {
         do { _ = try await auth().addonsAt("\(Self.host)/missing"); XCTFail() } catch {
             XCTAssertEqual(404, (error as? StremioError)?.code)
