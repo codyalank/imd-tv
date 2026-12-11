@@ -141,6 +141,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var lastLiveChannelId: String? = nil
     public var matchTvLanguage = false
     public var logoOrder: [LogoKind] = [.PLAYLIST, .OPEN_SOURCE]
+    // 1.1.0 port (setup)
+    /// Open-source logos' countries (tv-logos folders, LOGO_FOLDERS); nil = Automatic (Android logoCountries).
+    public var logoCountries: Set<String>? = nil
     public var guideOrder: [GuideKind] = [.PLAYLIST, .USER, .OPEN_SOURCE]
     public var borrowSiblingGuide = true
     public var hideHeaderChannels = false
@@ -246,6 +249,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         sportsFocusPreview = v("sportsFocusPreview", sportsFocusPreview); audioDelayMs = v("audioDelayMs", audioDelayMs)
         channelAudioDelays = v("channelAudioDelays", channelAudioDelays); bufferSeconds = v("bufferSeconds", bufferSeconds)
         lastLiveEntryKey = v("lastLiveEntryKey", lastLiveEntryKey)
+        // 1.1.0 port (setup)
+        logoCountries = (try? c.decodeIfPresent(Set<String>.self, forKey: AnyKey("logoCountries"))) ?? nil
     }
 
     /// The per-theme appearance: colour, mode, guide rows, header size, preview fade.

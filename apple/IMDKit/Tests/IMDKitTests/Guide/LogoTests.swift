@@ -18,13 +18,24 @@ final class LogoRepositoryTests: XCTestCase {
     }
     override func tearDown() { StubProtocol.handler = nil }
 
+    /// Settings › Open-source logos' countries (nil = Automatic).
+    final class Chosen: @unchecked Sendable { var v: Set<String>? = ["united-kingdom"] }
+    let chosen = Chosen()
+
     func repo() -> LogoRepository {
-        let clock = self.clock
-        return LogoRepository(store: store, http: HTTP(session: StubProtocol.session()), dir: dir, now: { clock.t }, treeUrl: "http://gh/tree")
+        let clock = self.clock, chosen = self.chosen
+        return LogoRepository(store: store, http: HTTP(session: StubProtocol.session()), dir: dir, now: { clock.t }, treeUrl: "http://gh/tree",
+                              tvCountry: { "GB" }, chosen: { chosen.v }, playlistCountries: { _ in ["DE"] })
     }
 
+    /// A folder's own tree: paths relative to it.
+    func folder(_ files: String...) -> (Int, Data) {
+        (200, Data(("{\"tree\":[" + files.map { "{\"path\":\"\($0)\",\"type\":\"blob\"}" }.joined(separator: ",") + "]}").utf8))
+    }
+    var ukList: (Int, Data) { folder("bbc-one-uk.png", "bbc-one-hd-uk.png", "sky-sports-main-event-uk.png", "hd/sky-sports-main-event-uhd-uk.png", "sky-cinema-hd-uk.png", "sky-news.png") }
+
     func testRefreshBuiltinWritesAndClears() async throws {
-        responses = [(200, tree)]
+        responses = [ukList]
         var ch = GuideTest.channel("1", "UK: Sky Sports Main Event ᵁᴴᴰ")
         let r = repo()
         let got = try await r.refreshBuiltin(provider: p, channels: [ch], countryOf: { _ in "GB" })
@@ -37,7 +48,7 @@ final class LogoRepositoryTests: XCTestCase {
     }
 
     func testCacheUsedForAWeek() async throws {
-        responses = [(200, tree), (200, tree)]
+        responses = [ukList, ukList]
         let idx = await repo().index()
         XCTAssertNotNil(idx); XCTAssertEqual(1, StubProtocol.requests.count)
         clock.t += 6 * day
@@ -47,13 +58,13 @@ final class LogoRepositoryTests: XCTestCase {
     }
 
     func testStaleCacheUsedOn403() async throws {
-        responses = [(200, tree)]
+        responses = [ukList]
         _ = await repo().index()
         clock.t += 8 * day
         responses = [(403, Data(#"{"message":"API rate limit exceeded"}"#.utf8))]
         let idx = await repo().index()
         XCTAssertEqual(2, StubProtocol.requests.count)
-        XCTAssertEqual(10, idx?.size)
+        XCTAssertEqual(6, idx?.size)
     }
 
     func testNoCacheAndFetchFailsLeavesBuiltinUntouched() async throws {
@@ -61,6 +72,65 @@ final class LogoRepositoryTests: XCTestCase {
         let got = try await repo().refreshBuiltin(provider: p, channels: [GuideTest.channel("1", "BBC One")])
         XCTAssertEqual(0, got)
         XCTAssertEqual("x", try store.channelLogos(provider: p, channel: "1").builtinLogo)
+    }
+
+    func testOnlyChosenCountriesAreDownloaded() async throws {
+        responses = [ukList]
+        _ = await repo().index()
+        XCTAssertEqual("http://gh/tree:countries/united-kingdom?recursive=1", StubProtocol.requests.last?.url?.absoluteString)
+        XCTAssertEqual(1, StubProtocol.requests.count)
+        XCTAssertEqual(["united-kingdom": 6], repo().counts())
+        chosen.v = ["united-kingdom", "germany"]
+        responses = [folder("das-erste-de.png")]
+        _ = await repo().index()
+        XCTAssertEqual("http://gh/tree:countries/germany?recursive=1", StubProtocol.requests.last?.url?.absoluteString)
+    }
+
+    func testManyCountriesAreOneRequest() async throws {
+        responses = [(200, tree)]
+        let idx = await repo().index(Set(LOGO_FOLDERS.keys))
+        XCTAssertEqual(10, idx.size)
+        XCTAssertEqual("http://gh/tree?recursive=1", StubProtocol.requests.last?.url?.absoluteString); XCTAssertEqual(1, StubProtocol.requests.count)
+    }
+
+    func testDeselectedCountryIsNoLongerUsed() async throws {
+        responses = [ukList]
+        let ch = GuideTest.channel("1", "UK: Sky News")
+        let n = try await repo().refreshBuiltin(provider: p, channels: [ch], countryOf: { _ in "GB" })
+        XCTAssertEqual(1, n)
+        chosen.v = []
+        let n2 = try await repo().refreshBuiltin(provider: p, channels: [ch], countryOf: { _ in "GB" })
+        XCTAssertEqual(0, n2)
+        XCTAssertNil(try store.channelLogos(provider: p, channel: "1").builtinLogo)
+    }
+
+    func testAFailedListKeepsItsChannelsLogos() async throws {
+        try store.setBuiltinLogo(provider: p, channel: "1", path: "countries/united-kingdom/sky-news.png")
+        responses = [(403, Data())]
+        let n = try await repo().refreshBuiltin(provider: p, channels: [GuideTest.channel("1", "UK: Sky News")], countryOf: { _ in "GB" })
+        XCTAssertEqual(0, n)
+        XCTAssertEqual("countries/united-kingdom/sky-news.png", try store.channelLogos(provider: p, channel: "1").builtinLogo)
+    }
+
+    /// Upgrade: one list of every country becomes one per country, as old as it was, and nothing is downloaded.
+    func testUpgradeKeepsTheOldListAndItsCountries() async throws {
+        let old = dir.appendingPathComponent("tvlogos-paths.txt")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try parseTvLogosTree(tree).joined(separator: "\n").write(to: old, atomically: true, encoding: .utf8)
+        LogoRepository.setMtime(old, clock.t - day)
+        chosen.v = nil
+        let r = repo()
+        let want: Set<String> = ["united-kingdom", "united-states", "international", "germany"]
+        let got = await r.folders()
+        XCTAssertEqual(want, got)
+        let n = try await r.refreshBuiltin(provider: p, channels: [GuideTest.channel("1", "Sport"), GuideTest.channel("2", "DE: Das Erste")],
+                                           countryOf: { $0.remoteId == "2" ? "DE" : nil })
+        XCTAssertEqual(2, n)
+        XCTAssertEqual("countries/united-states/sport-us.png", try store.channelLogos(provider: p, channel: "1").builtinLogo)
+        XCTAssertEqual("countries/germany/das-erste-de.png", try store.channelLogos(provider: p, channel: "2").builtinLogo)
+        XCTAssertEqual(0, StubProtocol.requests.count)
+        let again = await repo().folders()
+        XCTAssertEqual(want, again) // and on the next start
     }
 
     func testCustomFileCopiedAndOldOneDeleted() throws {
@@ -103,7 +173,7 @@ final class LogoRepositoryTests: XCTestCase {
     }
 
     func testCandidatesForGivesUrls() async throws {
-        responses = [(200, tree)]
+        responses = [ukList]
         let urls = await repo().candidates(for: GuideTest.channel("1", "UK: Sky News"), country: "GB")
         XCTAssertEqual(TV_LOGOS_RAW + "countries/united-kingdom/sky-news.png", urls.first)
     }

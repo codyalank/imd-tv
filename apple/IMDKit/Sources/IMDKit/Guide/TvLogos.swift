@@ -1,11 +1,13 @@
 import Foundation
 
 /// `countries/…` .png blob paths from a GitHub git-trees response (a truncated tree is still used). Empty for garbage.
-public func parseTvLogosTree(_ json: Data) -> [String] {
+/// `prefix` goes before each path: a folder's own tree lists them relative to it (1.1.0).
+public func parseTvLogosTree(_ json: Data, prefix: String = "") -> [String] {
     guard let root = try? JSONSerialization.jsonObject(with: json) as? [String: Any], let tree = root["tree"] as? [Any] else { return [] }
     return tree.compactMap { e in
-        guard let o = e as? [String: Any], let path = o["path"] as? String, o["type"] as? String == "blob",
-              path.hasPrefix("countries/"), path.lowercased().hasSuffix(".png") else { return nil }
+        guard let o = e as? [String: Any], let rel = o["path"] as? String, o["type"] as? String == "blob" else { return nil }
+        let path = prefix + rel
+        guard path.hasPrefix("countries/"), path.lowercased().hasSuffix(".png") else { return nil }
         return path
     }
 }
@@ -70,7 +72,8 @@ public final class TvLogoIndex: @unchecked Sendable {
             return pick(hits, key)
         }
         // A one-letter spelling difference ("Scifi"/"Syfi", "Premier"/"Premiere", #24), only when no folder has the key.
-        for f in folders { if let hits = near(f)?.find(compact) { return pick(hits, key) } }
+        // Only in the likeliest folders: across every country it finds strangers (1.1.0, NEAR_FOLDERS).
+        for f in folders.prefix(4) { if let hits = near(f)?.find(compact) { return pick(hits, key) } }
         return nil
     }
 
@@ -105,22 +108,12 @@ public final class TvLogoIndex: @unchecked Sendable {
 
 private let fallbackFolders = ["united-kingdom", "united-states", "international"]
 
-/// Countries whose tv-logos folder isn't the slug of our label (checked against the real tree, 2026-11-11).
-private let folderOverrides: [String: String] = {
-    var m = ["CZ": "czech-republic"]
-    for c in ["SE", "NO", "DK", "FI"] { m[c] = "nordic" }
-    for c in ["SA", "EG", "QA", "KW", "MA", "DZ", "TN", "JO", "IQ", "SY", "OM", "BH", "YE", "LY", "SD"] { m[c] = "world-middle-east" }
-    return m
-}()
-
-private let nonSlug = GuideRegex("[^a-z0-9]+")
-
-/// The category's tv-logos folder, or UK → US → international when it has no country or no folder.
-public func countryFolders(_ country: String?, index: TvLogoIndex) -> [String] {
-    var folder: String?
-    if let country, !country.hasPrefix("script:"), !country.hasPrefix("lang:") {
-        folder = folderOverrides[country] ?? nonSlug.replaceLiteral(GuideCountries.label(country).lowercased(), "-").guideTrim("-")
-    }
-    if let folder, index.folders.contains(folder) { return [folder] }
-    return fallbackFolders.filter { index.folders.contains($0) }
+/// The category's tv-logos folder (nothing when its country isn't chosen, 1.1.0), or the TV's country → UK → US →
+/// international when it has no country or no folder; `all`: every chosen folder after those, for playlists that name
+/// no country at all.
+public func countryFolders(_ country: String?, index: TvLogoIndex, tvCountry: String? = nil, all: Bool = false) -> [String] {
+    if let f = logoFolderOf(country) { return index.folders.contains(f) ? [f] : [] }
+    var seen = Set<String>()
+    return ([logoFolderOf(tvCountry)].compactMap { $0 } + fallbackFolders + (all ? index.folders.sorted() : []))
+        .filter { index.folders.contains($0) && seen.insert($0).inserted }
 }

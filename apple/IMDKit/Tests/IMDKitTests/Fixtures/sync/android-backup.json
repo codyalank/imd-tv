@@ -172,6 +172,7 @@
             "PLAYLIST",
             "OPEN_SOURCE"
         ],
+        "logoCountries": null,
         "guideOrder": [
             "PLAYLIST",
             "USER",
