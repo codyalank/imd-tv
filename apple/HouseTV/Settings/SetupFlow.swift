@@ -116,10 +116,11 @@ final class SetupFlow: ObservableObject {
         return true
     }
 
+    /// The stages' counts, else (a report still on its way) what the catalogue holds.
     private func summary(_ p: Provider, _ counts: [Kind: Int]) -> SetupResult {
         let info = try? app.store?.lastSync(provider: p.id)
-        return SetupResult(channels: counts[.live] ?? info?.channels ?? 0, movies: counts[.movie] ?? 0, series: counts[.series] ?? 0,
-                           hidden: 0, skipped: info?.skipped ?? 0)
+        func vod(_ k: Kind) -> Int { counts[k] ?? ((try? app.store?.vodCategories(provider: p.id, kind: k)) ?? []).reduce(0) { $0 + $1.count } }
+        return SetupResult(channels: counts[.live] ?? info?.channels ?? 0, movies: vod(.movie), series: vod(.series), hidden: 0, skipped: info?.skipped ?? 0)
     }
 
     /// Android's loadError: a login refused, else what went wrong (a web page says so, #113).
