@@ -572,6 +572,9 @@ struct SettingsBuilder {
     private func sportsGroup() -> [SRow] {
         var r = [
             Rows.toggle("sp.tab", S.s("sports_show_tab"), S.s("sports_show_tab_expl"), s.sportsTab) { on in set { $0.sportsTab = on } },
+            // 1.1.0 port (sports): Game reminders (#96), Spoiler-free (#90)
+            Rows.toggle("sp.remind", S.s("sports_reminders"), S.s("sports_reminders_expl"), s.sportsReminders) { on in set { $0.sportsReminders = on } },
+            Rows.toggle("sp.spoiler", S.s("sports_spoiler_free"), S.s("sports_spoiler_free_expl"), s.spoilerFree) { on in set { $0.spoilerFree = on } },
             Rows.toggle("sp.fade", S.s("sports_preview_fade"), S.s("sports_preview_fade_expl"), s.sportsPreviewFade) { on in set { $0.sportsPreviewFade = on } },
             Rows.toggle("sp.results", S.s("sports_team_results"), S.s("sports_team_results_expl"), s.sportsTeamResults) { on in set { $0.sportsTeamResults = on } },
             Rows.toggle("sp.focus", S.s("sports_focus_preview"), S.s("sports_focus_preview_expl"), s.sportsFocusPreview) { on in set { $0.sportsFocusPreview = on } },
@@ -591,6 +594,7 @@ struct SettingsBuilder {
     private func sportName(_ k: String) -> String {
         switch k {
         case "soccer": S.s("sports_sport_football"); case "football": S.s("sports_sport_american_football"); case "racing": S.s("sports_sport_f1")
+        case "rugby-league": S.s("sports_sport_rugby_league"); case "australian-football": S.s("sports_sport_aussie_rules") // 1.1.0 port (sports)
         default: S.s("sports_sport_" + k)
         }
     }

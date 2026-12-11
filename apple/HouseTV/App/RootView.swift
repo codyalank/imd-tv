@@ -45,6 +45,8 @@ struct RootView: View {
         .environment(\.theme, theme)
         .onKeys { e in rootKey(e) }
         .onAppear { start() }
+        // SportsHub › Game reminders (#96): only while the app is open (tvOS has no background work).
+        .task(id: app.settings.sportsReminders) { await SportsVM.shared.watchReminders(app, live, state) }
         // The guide preview belongs to Live (and Sports has its own): any other tab stops it, as on Android, where
         // leaving the guide releases its player.
         .onChange(of: state.tab) { _, t in
