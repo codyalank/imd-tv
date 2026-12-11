@@ -8,7 +8,7 @@ struct StreamFormats: Equatable {
     static let unknown = StreamFormats()
 }
 
-func resolutionLabel(_ h: Int) -> String { h < 720 ? "SD" : h < 1080 ? "HD" : h < 2160 ? "FULL HD" : "4K" }
+func resolutionLabel(_ h: Int) -> String { resolutionBadge(h) } // widescreen 4K films badge as 4K (#91)
 
 /// Overlay badges: resolution, frame rate, audio layout — unknowns left out.
 func badges(_ f: StreamFormats) -> [String] {
