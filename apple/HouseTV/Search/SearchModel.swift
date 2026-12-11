@@ -72,8 +72,10 @@ final class SearchModel: ObservableObject {
     @Published private(set) var results: SearchResults?
     /// Guide (EPG) matches, split at midnight; its own task, so the slower guide never holds up the rest.
     @Published private(set) var guide: GuideResults?
+    /// Catch-up matches (#75), newest first; empty with catch-up off.
+    @Published private(set) var past: SearchSection<GuideHit>?
 
-    /// Focus: -1 = the field, 0 channels, 1 movies, 2 series, 3 guide today, 4 guide later.
+    /// Focus: -1 = the field, 0 channels, 1 movies, 2 series, 3 guide today, 4 guide later, 5 catch-up.
     @Published var section = -1
     @Published var cols: [Int: Int] = [:]
     @Published var rowScroll: [Int: CGFloat] = [:]
@@ -123,8 +125,8 @@ final class SearchModel: ObservableObject {
     func run(_ app: AppModel, _ live: LiveModel) {
         guideTask?.cancel()
         let words = searchWords(query)
-        guard !words.isEmpty else { results = nil; guide = nil; cols = [:]; rowScroll = [:]; return }
-        guard let p = app.current, let store = app.store else { results = .empty; guide = .empty; return }
+        guard !words.isEmpty else { results = nil; guide = nil; past = nil; cols = [:]; rowScroll = [:]; return }
+        guard let p = app.current, let store = app.store else { results = .empty; guide = .empty; past = .empty; return }
         let entries = channelIndex(app, live, p, store)
         let ch = rankHits(entries.filter { matchesAll($0.folded, words) }.map { (item: $0.ch, folded: $0.folded, number: $0.ch.number) }, words)
         results = SearchResults(channels: SearchSection(items: Array(ch.prefix(Self.cap)), total: ch.count),
@@ -150,6 +152,28 @@ final class SearchModel: ObservableObject {
                 catch { NSLog("HouseTV: guide search failed: %@", "\(error)"); return [] }
             }.value
             if Task.isCancelled { return }
+            // 1.1.0 port (guide): catch-up (#75): programmes that are over, still in their channel's archive.
+            let archive = catchUpOn ? entries.filter { $0.ch.hasCatchUp } : []
+            let days = Dictionary(archive.map { ($0.ch.ch.remoteId, Int64($0.ch.ch.archiveDays ?? 0)) }, uniquingKeysWith: { a, _ in a })
+            let pastRaw: [GuideSearchHit] = archive.isEmpty ? [] : await Task.detached(priority: .userInitiated) {
+                let from = now - (days.values.max() ?? 0) * 86_400_000
+                do { return try gstore.searchPast(provider: pid, channels: Array(days.keys), text: longest, from: from, now: now) }
+                catch { NSLog("HouseTV: catch-up search failed: %@", "\(error)"); return [] }
+            }.value
+            if Task.isCancelled { return }
+            // One result per programme: the channel (HD, SD…) keeping it longest.
+            var keep: [String: GuideSearchHit] = [:]
+            for h in pastRaw where matchesAll(foldForSearch(h.programme.title), words) && h.programme.start >= now - (days[h.channelId] ?? 0) * 86_400_000 {
+                let k = "\(h.programme.start)|\(h.programme.title)"
+                if let b = keep[k], (days[b.channelId] ?? 0) >= (days[h.channelId] ?? 0) { continue }
+                keep[k] = h
+            }
+            let pastHits = keep.values.sorted { $0.programme.start > $1.programme.start }.compactMap { h -> GuideHit? in
+                guard let ch = byId[h.channelId] else { return nil }
+                let g = h.programme
+                return GuideHit(ch: ch, p: GuideProgramme(start: g.start, stop: g.stop, title: g.title, desc: g.desc, episode: g.episodeNum, ageRating: g.ageRating))
+            }
+            self.past = SearchSection(items: Array(pastHits.prefix(Self.cap)), total: pastHits.count)
             var best: [String: GuideSearchHit] = [:]
             for h in raw where h.programme.stop > now && matchesAll(foldForSearch(h.programme.title), words) {
                 let k = "\(h.programme.start)|\(h.programme.stop)|\(h.programme.title)"
@@ -179,15 +203,16 @@ final class SearchModel: ObservableObject {
         case 2: return results?.series.items.count ?? 0
         case 3: return results == nil ? 0 : guide?.today.items.count ?? 0
         case 4: return results == nil ? 0 : guide?.later.items.count ?? 0
+        case 5: return results == nil ? 0 : past?.items.count ?? 0
         default: return 0
         }
     }
 
-    var firstNonEmpty: Int? { (0...4).first { count($0) > 0 } }
+    var firstNonEmpty: Int? { (0...5).first { count($0) > 0 } }
 
     /// After a new result set: focus stays on something that exists.
     private func clamp() {
-        for s in 0...4 { if let c = cols[s], c >= count(s) { cols[s] = max(0, count(s) - 1) } }
+        for s in 0...5 { if let c = cols[s], c >= count(s) { cols[s] = max(0, count(s) - 1) } }
         if section >= 0 && count(section) == 0 { section = firstNonEmpty ?? -1 }
     }
 

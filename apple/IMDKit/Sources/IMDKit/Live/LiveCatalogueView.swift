@@ -68,6 +68,29 @@ public struct LiveCatalogueView: Sendable {
     }
 }
 
+// 1.1.0 port (guide)
+public extension LiveCatalogueView {
+    /// The Catch-up tab (#75): every channel with catch-up, of the categories shown, or in Favourites or your own
+    /// categories (`kept`, remote ids). A merged copy with catch-up stands in for the channel it's merged into when that
+    /// one has none, and is shown wherever that one is (upstream 7fa6097). By number (`number`: the shown one), then as
+    /// listed in the playlist.
+    func catchUpChannels(kept: Set<String>, number: (Channel) -> Int?) -> [Channel] {
+        let list = byId.values.filter { c in
+            guard (c.archiveDays ?? 0) > 0, !hidden.contains(c.remoteId), !(hideHeader && isHeaderChannel(c.name)) else { return false }
+            var at = c
+            if let h = mergedInto[c.remoteId] {
+                guard let head = byId[h], (head.archiveDays ?? 0) <= 0, !hidden.contains(h) else { return false }
+                at = head
+            }
+            return !hiddenCategories.contains(at.categoryRemoteId ?? "") || kept.contains(at.remoteId)
+        }
+        return list.sorted { a, b in
+            let x = number(a) ?? .max, y = number(b) ?? .max
+            return x != y ? x < y : (playlistIndex[a.remoteId] ?? 0) < (playlistIndex[b.remoteId] ?? 0)
+        }
+    }
+}
+
 /// Parental controls: whether content needs the PIN — in a locked category or channel, or rated at the limit or above.
 public func parentalLocked(_ s: AppSettings, locked: Bool, age: Int?) -> Bool {
     s.parentalOn && s.parentalPin != nil && (locked || (age.map { $0 >= s.ageLimit.age } ?? false))

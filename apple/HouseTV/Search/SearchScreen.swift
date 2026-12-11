@@ -74,6 +74,10 @@ struct SearchScreen: View {
                     Text(S.s("set_b_group_epg")).font(.inter(18, .semibold)).foregroundStyle(.white).padding(.top, 6.dp)
                     resultRow("live_today", "vod_search_no_programmes", g.today, 3) { i, h, f in ProgrammeTile(h: h, focused: f, scale: scale) }
                     resultRow("vod_search_later", "vod_search_no_programmes", g.later, 4) { i, h, f in ProgrammeTile(h: h, focused: f, scale: scale) }
+                    // Catch-up (#75): programmes that are over, newest first; OK plays them.
+                    if let past = vm.past, !past.items.isEmpty {
+                        resultRow("live_menu_catchup", "vod_search_no_programmes", past, 5) { i, h, f in ProgrammeTile(h: h, focused: f, scale: scale) }
+                    }
                 }
                 .padding(.top, 14.dp).padding(.bottom, 24.dp)
                 .frame(width: Self.width.dp, alignment: .leading)
@@ -159,7 +163,7 @@ struct SearchScreen: View {
             if let to = (0..<s).reversed().first(where: { vm.count($0) > 0 }) { moveTo(to, from: s, i) } else { vm.section = -1 }
         case .down:
             guard e.isDown else { return true }
-            if let to = (s + 1...4).first(where: { vm.count($0) > 0 }) { moveTo(to, from: s, i) }
+            if let to = (s + 1...5).first(where: { vm.count($0) > 0 }) { moveTo(to, from: s, i) }
         case .select:
             if e.isLongOk { longOk(s, i); return true }
             if !e.isDown && e.repeatCount == 0 { open(s, i) }
@@ -211,14 +215,15 @@ struct SearchScreen: View {
             vod.open((s == 1 ? r.movies : r.series).items[i], state: state)
         default:
             guard let h = hit(s, i) else { return }
-            // On now: watch it. Later: the programme menu.
-            if h.p.start > nowMs() { programmeMenu(h) } else { vm.returnTo = (s, i); watch(h.ch) }
+            // Over: its catch-up. On now: watch it. Later: the programme menu.
+            if h.p.stop <= nowMs() { vm.returnTo = (s, i); live.playCatchUp(h.ch, h.p) }
+            else if h.p.start > nowMs() { programmeMenu(h) } else { vm.returnTo = (s, i); watch(h.ch) }
         }
     }
 
     private func hit(_ s: Int, _ i: Int) -> GuideHit? {
         let g = vm.guide ?? .empty
-        let list = s == 3 ? g.today.items : g.later.items
+        let list = s == 3 ? g.today.items : s == 5 ? vm.past?.items ?? [] : g.later.items
         return list.indices.contains(i) ? list[i] : nil
     }
 
@@ -258,7 +263,7 @@ struct SearchScreen: View {
 /// "On now", "21:00" today, else "Sat 22/11 21:00".
 func searchHitTime(_ h: GuideHit) -> String {
     let now = nowMs()
-    if h.p.start <= now { return S.s("vod_search_on_now") }
+    if h.p.start <= now && now < h.p.stop { return S.s("vod_search_on_now") }
     let day = dayDate(h.p.start)
     return (day != dayDate(now) ? day + " " : "") + clockTime(h.p.start)
 }

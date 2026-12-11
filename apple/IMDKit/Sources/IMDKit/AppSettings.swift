@@ -49,6 +49,19 @@ public enum EpgTextSize: String, Codable, CaseIterable, Sendable {
     case XLARGE, LARGE, MEDIUM, SMALL
     public var scale: Double { switch self { case .XLARGE: 1.2; case .LARGE: 1.1; case .MEDIUM: 1; case .SMALL: 0.88 } }
 }
+// 1.1.0 port (guide)
+/// Channel logo in the guide header and the info overlay (Appearance › Live TV, #80).
+public enum LogoSize: String, Codable, CaseIterable, Sendable {
+    case MEDIUM, LARGE, XLARGE
+    public var scale: Double { switch self { case .MEDIUM: 1; case .LARGE: 1.35; case .XLARGE: 1.8 } }
+}
+
+/// `size` as far as `room` allows: a header with less room shrinks the steps, so Large is still between Medium and
+/// X-Large (#80).
+public func logoScale(_ size: Double, room: Double) -> Double {
+    1 + (size - 1) * min(max((room - 1) / (LogoSize.XLARGE.scale - 1), 0), 1)
+}
+
 public enum GuideChannelDisplay: String, Codable, CaseIterable, Sendable { case NAME, LOGO, BOTH }
 public enum Dpad: String, Codable, CaseIterable, Sendable {
     case UP, DOWN, LEFT, RIGHT
@@ -223,6 +236,21 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var channelAudioDelays = ""
     public var bufferSeconds = 0
     public var lastLiveEntryKey: String? = nil
+    // 1.1.0 port (guide)
+    /// Seconds a long programme description waits at each end before it scrolls (Appearance › Live TV).
+    public var descScrollSec = 3
+    public var logoSize: LogoSize = .MEDIUM
+    /// #105 / #106: the playlist's name in the player overlay / the guide's top bar (off by default).
+    public var playlistInPlayer = false
+    public var playlistInGuide = false
+    /// #101: keep the category list on the left of the guide (off by default).
+    public var railDocked = false
+    /// Playback › OK opens full screen (#97): one OK on a channel goes full screen, no preview first.
+    public var okFullScreen = false
+    /// TV guide › Event channels: name as guide (off by default); and the channels set to it by hand ("providerId:remoteId",
+    /// this box only, as on Android).
+    public var nameGuideAuto = false
+    public var nameGuideChannels: Set<String> = []
 
     public init() {}
 
@@ -270,6 +298,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
         lastLiveEntryKey = v("lastLiveEntryKey", lastLiveEntryKey)
         // 1.1.0 port (setup)
         logoCountries = (try? c.decodeIfPresent(Set<String>.self, forKey: AnyKey("logoCountries"))) ?? nil
+        // 1.1.0 port (guide)
+        descScrollSec = v("descScrollSec", descScrollSec); logoSize = v("logoSize", logoSize)
+        playlistInPlayer = v("playlistInPlayer", playlistInPlayer); playlistInGuide = v("playlistInGuide", playlistInGuide)
+        railDocked = v("railDocked", railDocked); okFullScreen = v("okFullScreen", okFullScreen)
+        nameGuideAuto = v("nameGuideAuto", nameGuideAuto); nameGuideChannels = v("nameGuideChannels", nameGuideChannels)
     }
 
     /// The per-theme appearance: colour, mode, guide rows, header size, preview fade.
@@ -308,6 +341,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         s.previewFade = d.previewFade; s.themeLooks = [:]; s.multiLineGuide = d.multiLineGuide; s.wideGuideNames = d.wideGuideNames
         s.markPlaying = d.markPlaying; s.showDateTime = d.showDateTime; s.showDate = d.showDate; s.clock24h = d.clock24h
         s.playerClock = d.playerClock; s.epgTextSize = d.epgTextSize
+        s.playlistInPlayer = d.playlistInPlayer; s.playlistInGuide = d.playlistInGuide; s.railDocked = d.railDocked; s.logoSize = d.logoSize // 1.1.0 port (guide)
         return s
     }
 

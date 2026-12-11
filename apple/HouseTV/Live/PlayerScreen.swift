@@ -206,13 +206,14 @@ struct LiveOverlay: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Spacer()
                     HStack(alignment: .top, spacing: 18.dp) {
+                        // Channel logo size (#80), no grey box.
+                        let k = logoScale(app.settings.logoSize.scale, room: .greatestFiniteMagnitude)
                         ChannelLogo(url: ch.logo, name: ch.name, fontSize: 18).padding(6.dp)
-                            .frame(width: 84.dp, height: 60.dp)
-                            .background(RoundedRectangle(cornerRadius: 4.dp).fill(Color(argb: 0x33FFFFFF)))
+                            .frame(width: (84 * k).dp, height: (60 * k).dp)
                         VStack(alignment: .leading, spacing: 0) {
                             Text(cur?.title ?? S.s("live_no_guide_info")).font(.inter(24 * titleScale, .semibold)).foregroundStyle(.white).lineLimit(1)
                             HStack(spacing: 10.dp) {
-                                if let cur, let progress {
+                                if let cur, let progress, !cur.fromName { // name as guide: its day-long times mean nothing
                                     Text("\(clockTime(cur.start)) – \(clockTime(cur.stop))").font(.inter(13)).foregroundStyle(.white)
                                     ZStack(alignment: .leading) {
                                         RoundedRectangle(cornerRadius: 2.dp).fill(Color(argb: 0x33FFFFFF))
@@ -221,9 +222,14 @@ struct LiveOverlay: View {
                                     Text(S.s("live_overlay_min_left", Int((cur.stop - now + 59_999) / 60_000))).font(.inter(13)).foregroundStyle(theme.colors.muted.color)
                                 }
                             }.padding(.top, 4.dp)
+                            // The playlist on its own bold line, under the times (#105, upstream d8d87b5).
+                            if app.settings.playlistInPlayer, let pl = app.providers.first(where: { $0.id == ch.provider })?.name {
+                                Text(pl).font(.inter(13, .bold)).foregroundStyle(.white).lineLimit(1).padding(.top, 6.dp)
+                            }
                             HStack(spacing: 8.dp) {
                                 let num = app.settings.showChannelNumbers ? ch.number.map { "\($0)  " } ?? "" : ""
-                                Text(num + ch.name).font(.inter(14 * titleScale, .medium)).foregroundStyle(.white).lineLimit(1)
+                                // Name as guide: the title above is already the channel's name.
+                                if cur?.fromName != true { Text(num + ch.name).font(.inter(14 * titleScale, .medium)).foregroundStyle(.white).lineLimit(1) }
                                 if ch.hasCatchUp { CatchUpClock() }
                                 ForEach(badges(player.formats), id: \.self) { Badge(text: $0) }
                             }.padding(.top, 6.dp)
@@ -231,7 +237,7 @@ struct LiveOverlay: View {
                                 Text(d).font(.inter(13)).lineSpacing(5.dp).foregroundStyle(Color(argb: 0xFFDDE3F0)).lineLimit(3)
                                     .frame(width: 600.dp, alignment: .leading).padding(.top, 6.dp)
                             }
-                            if let next {
+                            if let next, !next.fromName {
                                 Text(S.s("live_overlay_next", clockTime(next.start), next.title)).font(.inter(13)).foregroundStyle(theme.colors.muted.color)
                                     .lineLimit(1).padding(.top, 6.dp)
                             }
@@ -256,11 +262,13 @@ struct LiveOverlay: View {
                                 HStack(spacing: 8.dp) {
                                     ChannelLogo(url: r.logo, name: r.name, fontSize: 12).padding(3.dp)
                                         .frame(width: 48.dp, height: 34.dp)
-                                        .background(RoundedRectangle(cornerRadius: 3.dp).fill(Color(argb: 0x33FFFFFF)))
                                     VStack(alignment: .leading, spacing: 0) {
+                                        // Name as guide: the name has the room the title had.
                                         Text((app.settings.showChannelNumbers ? r.number.map { "\($0)  " } ?? "" : "") + r.name)
-                                            .font(.inter(12 * titleScale, .semibold)).foregroundStyle(fg).lineLimit(1)
-                                        Text(rp?.title ?? S.s("live_no_guide_info")).font(.inter(11 * titleScale)).foregroundStyle(fg.opacity(0.75)).lineLimit(2)
+                                            .font(.inter(12 * titleScale, .semibold)).foregroundStyle(fg).lineLimit(rp?.fromName == true ? 2 : 1)
+                                        if rp?.fromName != true {
+                                            Text(rp?.title ?? S.s("live_no_guide_info")).font(.inter(11 * titleScale)).foregroundStyle(fg.opacity(0.75)).lineLimit(2)
+                                        }
                                     }
                                     Spacer(minLength: 0)
                                 }.padding(8.dp)

@@ -37,6 +37,8 @@ struct TopNav: View {
     let focusedTab: Tab?
     var showClock = true
     var showDate = false
+    /// #106: the guide's playlist, beside the clock (Appearance › Live TV › Playlist name in the guide).
+    var playlist: String? = nil
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -53,7 +55,9 @@ struct TopNav: View {
                 .background(RoundedRectangle(cornerRadius: 15.dp, style: .continuous).fill(f ? Color.white : t == selected ? Color(argb: 0x1FFFFFFF) : .clear))
                 .appleFocus(f, radius: 15, lift: .tile)
             }
-            if showClock || showDate { NavClock(showClock: showClock, showDate: showDate).padding(.leading, 14.dp) }
+            // A long name shortens instead of pushing the clock off.
+            if let playlist { Text(playlist).font(.inter(12, .medium)).foregroundStyle(theme.colors.muted.color).lineLimit(1).truncationMode(.tail).padding(.leading, 14.dp) }
+            if showClock || showDate { NavClock(showClock: showClock, showDate: showDate).padding(.leading, 14.dp).fixedSize() }
         }
     }
 }

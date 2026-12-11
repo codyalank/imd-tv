@@ -36,6 +36,9 @@ struct LiveGuideScreen: View {
     private var menus: GuideMenus { GuideMenus(vm: vm, app: app, state: state) }
 
     private var settings: AppSettings { app.settings }
+    /// #101: the category list docked on the left of the grid, which moves right to make room.
+    private var docked: Bool { settings.railDocked }
+    private var gridStart: Double { docked ? 24 + 260 + 8 : 24 }
     private var shift: Double { headerShiftDp(settings.headerSize) }
     private var gridTop: Double { 306 - shift }
     private var rows: Int { settings.guideRows }
@@ -58,23 +61,32 @@ struct LiveGuideScreen: View {
                 .frame(width: 575.dp, alignment: .leading)
                 .padding(.leading, 24.dp).padding(.top, 80.dp)
             if vm.rail?.isEmpty == true {
-                Text(S.s("live_all_hidden")).font(.inter(16)).foregroundStyle(.white).padding(.leading, 24.dp).padding(.top, 380.dp)
+                // A playlist with no live channels at all isn't "everything hidden" (#113).
+                Text(S.s(vm.hasChannels ? "live_all_hidden" : "live_no_channels")).font(.inter(16)).foregroundStyle(.white).padding(.leading, 24.dp).padding(.top, 380.dp)
             }
             HStack(spacing: 0) {
                 Text("◀ " + (vm.entry?.title ?? "")).font(.inter(11)).foregroundStyle(.white).lineLimit(1)
                     .padding(.horizontal, 7.dp).padding(.vertical, 2.dp)
                     .background(RoundedRectangle(cornerRadius: 10.dp).fill(theme.colors.cellDim.color))
                 Text(S.s("live_press_left")).font(.inter(11)).foregroundStyle(theme.colors.muted.color)
-                if vm.guide.updating {
+                // #113: an update waiting for the network or a retry says so instead of spinning.
+                if let w = app.guide.waiting {
+                    Text(w == AppGuide.waitingForNetwork ? S.s("live_guide_waiting") : S.s("live_guide_retry", clockTime(w)))
+                        .font(.inter(11)).foregroundStyle(theme.colors.muted.color).lineLimit(1)
+                } else if vm.guide.updating {
                     Spacer().frame(width: 16.dp)
                     Spinner(size: 11.dp, color: theme.colors.muted.color)
                     Text(S.s("live_updating_guide")).font(.inter(11)).foregroundStyle(theme.colors.muted.color)
                 }
             }
-            .padding(.leading, 24.dp).padding(.top, (gridTop - 18).dp)
-            GuideGrid(vm: vm, style: st, rows: rows, gridFocused: !state.menuFocused && !vm.railOpen && !Menus.shared.isOpen)
-                .padding(.leading, 24.dp).padding(.top, gridTop.dp)
-            if vm.railOpen { CategoryRail(vm: vm, index: railIndex, movingKey: railMove?.key) }
+            .padding(.leading, gridStart.dp).padding(.top, (gridTop - 18).dp)
+            GuideGrid(vm: vm, style: st, rows: rows, gridFocused: !state.menuFocused && !vm.railOpen && !Menus.shared.isOpen, width: 960 - gridStart)
+                .padding(.leading, gridStart.dp).padding(.top, gridTop.dp)
+            if docked {
+                CategoryRail(vm: vm, index: vm.railOpen ? railIndex : -1, movingKey: railMove?.key, docked: true)
+                    .frame(height: (540 - (gridTop - 18) - 12).dp)
+                    .padding(.leading, 24.dp).padding(.top, (gridTop - 18).dp)
+            } else if vm.railOpen { CategoryRail(vm: vm, index: railIndex, movingKey: railMove?.key) }
             if let hint = vm.rowMerge.map({ S.s("live_row_merge_hint", $0.name) }) ?? (vm.rowMove != nil ? S.s("live_row_move_hint") : railMove != nil ? S.s("live_rail_move_hint") : nil) {
                 InfoBar(text: hint).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom).padding(.bottom, 40.dp)
             }
@@ -241,10 +253,12 @@ struct LiveGuideScreen: View {
     private func ok(_ ch: LiveChannel, _ progs: [GuideProgramme]) {
         let n = nowMs()
         let at = Timeline.cursorAt(vm.cursor, n, vm.inPast)
-        if vm.inPast, progs.contains(where: { $0.start <= at && at < $0.stop && $0.stop <= n }) { return } // catch-up: phase with the Sources port
+        // A past programme highlighted (catch-up): OK plays it.
+        if vm.inPast, let p = progs.first(where: { $0.start <= at && at < $0.stop && $0.stop <= n }) { vm.playCatchUp(ch, p); return }
         if at > n, let p = progs.first(where: { $0.start <= at && at < $0.stop }) { programmeMenu(ch, p); return }
-        // Without autoplay, OK previews and a second OK on the previewing channel goes full screen.
-        if settings.autoplayOnScroll || vm.previewingId == ch.id { onFullScreen(ch) }
+        // Without autoplay, OK previews and a second OK on the previewing channel goes full screen; Playback › OK opens
+        // full screen (#97) skips the preview.
+        if settings.autoplayOnScroll || settings.okFullScreen || vm.previewingId == ch.id { onFullScreen(ch) }
         else { vm.preview(ch); vm.previewing = true }
     }
 
@@ -280,7 +294,7 @@ struct LiveGuideScreen: View {
             if e.isLongOk, items.indices.contains(railIndex) { railMenu(items[railIndex].entry); return true }
             if !e.isDown && e.repeatCount == 0, items.indices.contains(railIndex) { pick(items[railIndex].entry) }
         case .left:
-            if e.isDown && e.repeatCount == 0 { vm.railOpen = false }
+            if e.isDown && e.repeatCount == 0 && !docked { vm.railOpen = false } // docked: Left has nowhere to go
         case .back:
             if e.isDown { vm.railOpen = false }
         default: break
@@ -334,6 +348,8 @@ struct GuideGrid: View {
     let style: GridStyle
     let rows: Int
     let gridFocused: Bool
+    /// dp: narrower beside a docked category list (#101).
+    var width: Double = 936
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -372,7 +388,7 @@ struct GuideGrid: View {
             }
             .padding(.top, 0)
         }
-        .frame(width: 936.dp, alignment: .leading)
+        .frame(width: width.dp, alignment: .leading)
         .clipped()
     }
 }
@@ -465,6 +481,7 @@ struct GuideRow: View {
 struct GuideHero: View {
     @ObservedObject var vm: LiveModel
     @ObservedObject var player = MediaPlayer.shared
+    @EnvironmentObject var app: AppModel
     let sky: Bool
     let size: HeaderSize
     let showName: Bool
@@ -479,9 +496,10 @@ struct GuideHero: View {
             let aired = cur.map { $0.stop <= now } ?? false
             let hb = ch.id == vm.previewingId ? badges(player.formats) : []
             VStack(alignment: .leading, spacing: 0) {
+                // Channel logo size (#80), no grey box: the header's height is fixed, so Medium has room for Large, Small for no more.
+                let k = logoScale(app.settings.logoSize.scale, room: size == .LARGE ? .greatestFiniteMagnitude : size == .MEDIUM ? 1.35 : 1)
                 let logo = ChannelLogo(url: ch.logo, name: ch.name).padding(4.dp)
-                    .frame(width: 60.dp, height: 43.dp)
-                    .background(RoundedRectangle(cornerRadius: 3.dp).fill(Color(argb: 0x33FFFFFF)))
+                    .frame(width: (60 * k).dp, height: (43 * k).dp)
                 if size == .SMALL || (sky && size == .MEDIUM) {
                     HStack(spacing: 0) {
                         logo
@@ -495,7 +513,9 @@ struct GuideHero: View {
                         .padding(.top, 9.dp).padding(.bottom, 5.dp)
                 }
                 HStack(spacing: 7.dp) {
-                    if let cur {
+                    if cur?.fromName == true {
+                        // Name as guide: its title is the channel name, no made-up day-long times under it.
+                    } else if let cur {
                         let dur = duration(cur.stop - cur.start), t = clockTime(cur.start)
                         let line = later ? S.s("live_hero_starts_at", dur, t) : aired ? S.s("live_hero_aired_at", dur, t) : S.s("live_hero_started_at", dur, t)
                         Text(line + (aired && dayDate(cur.start) != dayDate(now) ? " · \(dayDate(cur.start))" : "") + (hb.isEmpty ? "" : " ·"))
@@ -507,11 +527,14 @@ struct GuideHero: View {
                     ForEach(hb, id: \.self) { Badge(text: $0) }
                 }
                 if let d = cur?.desc, size == .LARGE || sky {
-                    Text(d).font(.inter(14)).lineSpacing(5.dp).foregroundStyle(Color(argb: 0xFFEAF0FF))
-                        .lineLimit(!sky ? 3 : size == .SMALL ? 1 : 2)
-                        .padding(.top, (sky && size != .LARGE ? 2 : 7).dp)
+                    // A long description scrolls down to its end and back instead of being cut off (upstream 20fe690).
+                    ScrollingText(text: d, maxLines: !sky ? (app.settings.logoSize.scale > 1.35 ? 2 : 3) : size == .SMALL ? 1 : 2,
+                                  pauseSec: app.settings.descScrollSec) {
+                        Text(d).font(.inter(14)).lineSpacing(5.dp).foregroundStyle(Color(argb: 0xFFEAF0FF))
+                    }
+                    .padding(.top, (sky && size != .LARGE ? 2 : 7).dp)
                 }
-                if let cur, !later, !aired, size != .SMALL {
+                if let cur, !cur.fromName, !later, !aired, size != .SMALL {
                     let f = min(max(Double(now - cur.start) / Double(cur.stop - cur.start), 0), 1)
                     ZStack(alignment: .leading) {
                         RoundedRectangle(cornerRadius: 2.dp).fill(Color(argb: 0x24FFFFFF))
@@ -527,24 +550,32 @@ struct GuideHero: View {
 /// The category rail (CategoryRail.kt): over the guide's left edge.
 struct CategoryRail: View {
     @ObservedObject var vm: LiveModel
+    /// The focused entry; -1 = none (docked while focus is in the grid).
     let index: Int
     var movingKey: String? = nil
+    /// #101: always beside the grid, without its header, in the grid cells' look; the current category in bold.
+    var docked = false
     @EnvironmentObject var app: AppModel
     @Environment(\.theme) private var theme
+    @State private var height: CGFloat = 0
 
     var body: some View {
         let items = vm.rail ?? []
-        let visible = 13
-        let first = max(0, min(index - 3, items.count - visible))
+        // Docked: as many rows as its height holds; keeps the focused (or current) category in view.
+        let visible = docked ? max(1, Int((height / 2 - 24) / 36)) : 13
+        let current = items.firstIndex { $0.entry.key == vm.entry?.key } ?? 0
+        let first = max(0, min((index >= 0 ? index : current) - 3, items.count - visible))
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text(S.s("live_categories_header")).font(.inter(12, .semibold)).kerning(2.dp).foregroundStyle(theme.colors.muted.color)
-                Spacer()
-                Image("logo").resizable().scaledToFit().frame(width: 60.dp, height: 60.dp)
-            }
-            .padding(.bottom, 12.dp)
-            if app.settings.railHoldJump {
-                Text(S.s("live_rail_jump_hint")).font(.inter(11)).foregroundStyle(theme.colors.muted.color).padding(.bottom, 8.dp)
+            if !docked {
+                HStack {
+                    Text(S.s("live_categories_header")).font(.inter(12, .semibold)).kerning(2.dp).foregroundStyle(theme.colors.muted.color)
+                    Spacer()
+                    Image("logo").resizable().scaledToFit().frame(width: 60.dp, height: 60.dp)
+                }
+                .padding(.bottom, 12.dp)
+                if app.settings.railHoldJump {
+                    Text(S.s("live_rail_jump_hint")).font(.inter(11)).foregroundStyle(theme.colors.muted.color).padding(.bottom, 8.dp)
+                }
             }
             VStack(spacing: 3.dp) {
                 ForEach(Array(items.enumerated()).dropFirst(first).prefix(visible), id: \.element.entry.key) { i, rc in
@@ -552,7 +583,7 @@ struct CategoryRail: View {
                     let f = i == index
                     let fg: Color = moving ? .black : f ? theme.colors.onFocus.color : .white
                     HStack {
-                        Text((moving ? "↕ " : "") + rc.entry.title).font(.inter(14)).foregroundStyle(fg).lineLimit(1)
+                        Text((moving ? "↕ " : "") + rc.entry.title).font(.inter(14, docked && i == current ? .semibold : .regular)).foregroundStyle(fg).lineLimit(1)
                         Spacer(minLength: 4.dp)
                         Text("\(rc.count)").font(.inter(11)).foregroundStyle(f ? fg : theme.colors.muted.color)
                     }
@@ -562,10 +593,60 @@ struct CategoryRail: View {
             }
             Spacer()
         }
-        .padding(.horizontal, 20.dp).padding(.vertical, 35.dp)
-        .frame(width: 260.dp, height: 540.dp, alignment: .topLeading)
-        .background(ZStack { Rectangle().fill(.ultraThinMaterial); theme.colors.panel.color.opacity(0.78) }
-            .overlay(alignment: .trailing) { Rectangle().fill(.white.opacity(0.12)).frame(width: 1) }
-            .shadow(color: .black.opacity(0.5), radius: 30.dp))
+        .padding(.horizontal, 20.dp).padding(.vertical, (docked ? 12 : 35).dp)
+        .frame(width: 260.dp, alignment: .topLeading)
+        .frame(maxHeight: docked ? .infinity : 540.dp, alignment: .topLeading)
+        .background(GeometryReader { g in Color.clear.onAppear { height = g.size.height }.onChange(of: g.size.height) { _, h in height = h } })
+        .background {
+            if docked {
+                // Docked beside the grid it takes the grid cells' look (#101): their colour and faint edge.
+                RoundedRectangle(cornerRadius: 4.dp).fill(theme.colors.cellDim.color)
+                    .overlay(RoundedRectangle(cornerRadius: 4.dp).stroke(Color.white.opacity(0.16), lineWidth: 1.dp))
+            } else {
+                ZStack { Rectangle().fill(.ultraThinMaterial); theme.colors.panel.color.opacity(0.78) }
+                    .overlay(alignment: .trailing) { Rectangle().fill(.white.opacity(0.12)).frame(width: 1) }
+                    .shadow(color: .black.opacity(0.5), radius: 30.dp)
+            }
+        }
+    }
+}
+
+/// Text cut to `maxLines` that, when it's longer, scrolls slowly down to its end and back, pausing `pauseSec` at each end
+/// (Appearance › Live TV › Description time to scroll), so a long programme description can be read in the guide's
+/// header (Common.kt ScrollingText, upstream 20fe690, 57d26e8).
+struct ScrollingText<T: View>: View {
+    let text: String
+    let maxLines: Int
+    let pauseSec: Int
+    @ViewBuilder let label: () -> T
+    @State private var full: CGFloat = 0
+    @State private var shown: CGFloat = 0
+    @State private var offset: CGFloat = 0
+
+    var body: some View {
+        // The cut copy sets the size; the whole text slides inside it.
+        label().lineLimit(maxLines).opacity(0)
+            .background(GeometryReader { g in Color.clear.onAppear { shown = g.size.height }.onChange(of: g.size.height) { _, h in shown = h } })
+            .overlay(alignment: .top) {
+                label().fixedSize(horizontal: false, vertical: true)
+                    .background(GeometryReader { g in Color.clear.onAppear { full = g.size.height }.onChange(of: g.size.height) { _, h in full = h } })
+                    .offset(y: -offset)
+            }
+            .clipped()
+            .task(id: "\(text)|\(Int(full))|\(Int(shown))|\(pauseSec)") {
+                offset = 0
+                let px = full - shown
+                guard px > 1 else { return }
+                let run = Double(px) * 0.025 // Android's 25 ms a pixel; a point here is a 1080p TV's pixel
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: UInt64(pauseSec) * 1_000_000_000)
+                    if Task.isCancelled { return }
+                    withAnimation(.linear(duration: run)) { offset = px }
+                    try? await Task.sleep(nanoseconds: UInt64((run + Double(pauseSec)) * 1_000_000_000))
+                    if Task.isCancelled { return }
+                    withAnimation(.easeInOut(duration: 0.6)) { offset = 0 }
+                    try? await Task.sleep(nanoseconds: 600_000_000)
+                }
+            }
     }
 }

@@ -267,11 +267,22 @@ final class AppModel: ObservableObject {
 
     func login(for p: Provider) -> Login? { secret(p)?.login }
 
-    private func refreshGuide(_ p: Provider, source: PlaylistSource, force: Bool) async {
+    private func refreshGuide(_ p: Provider, source: PlaylistSource, force: Bool, mode: AppGuide.Mode? = nil) async {
         let channels = (try? store?.channels(provider: p.id, category: nil)) ?? []
         guard !channels.isEmpty else { return }
         await guide.refresh(p, epgUrls: source.epgUrls(), login: secret(p)?.login, channels: channels, settings: settings, force: force,
-                            edits: edits.edits(p.id))
+                            edits: edits.edits(p.id), mode: mode, playlistUrl: secret(p)?.url ?? p.server)
+    }
+
+    // 1.1.0 port (guide)
+    /// #84: the app is back on screen (after standby too): guides past Update every by an hour are fetched now, the active
+    /// playlist's first; `.due` is the hourly check standing in for Android's periodic job.
+    func refreshGuides(_ mode: AppGuide.Mode) async {
+        let ps = providers.filter { !$0.type.mediaServer && !syncing.contains($0.id) }.sorted { ($0.id == currentId ? 0 : 1) < ($1.id == currentId ? 0 : 1) }
+        for p in ps {
+            guard let secret = secret(p), let source = try? makeSource(p, secret) else { continue }
+            await refreshGuide(p, source: source, force: false, mode: mode)
+        }
     }
 
     func userIsFavourite(_ key: String) -> Bool { user.isFavourite(key) }
