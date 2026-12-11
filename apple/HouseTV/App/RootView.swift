@@ -44,6 +44,7 @@ struct RootView: View {
         .ignoresSafeArea()
         .environment(\.theme, theme)
         .onKeys { e in rootKey(e) }
+        .playerBridge() // live pause minutes, match frame rate (1.1.0 port, player)
         .onAppear { start() }
         // The guide preview belongs to Live (and Sports has its own): any other tab stops it, as on Android, where
         // leaving the guide releases its player.
