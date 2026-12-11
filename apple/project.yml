@@ -30,6 +30,7 @@ targets:
       - package: HouseChannelKit
       - package: MPVKit
         product: MPVKit-GPL
+      - target: HouseTVTopShelf
     info:
       path: HouseTV/Info.plist
       properties:
@@ -47,9 +48,45 @@ targets:
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
           NSAllowsLocalNetworking: true
+        # Top Shelf cards open the app by housetv:// links (#67).
+        CFBundleURLTypes:
+          - CFBundleURLName: net.codylab.housetv
+            CFBundleURLSchemes: [housetv]
+    # The App Group the Top Shelf extension reads the app's snapshot from (#67).
+    entitlements:
+      path: HouseTV/HouseTV.entitlements
+      properties:
+        com.apple.security.application-groups: [group.net.codylab.housetv]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: net.codylab.housetv
         PRODUCT_NAME: HouseTV
+        TARGETED_DEVICE_FAMILY: "3"
+        ENABLE_USER_SCRIPT_SANDBOXING: YES
+  # Top Shelf (#67, Android TV's home screen cards): the last channel and Continue watching, from the app's snapshot.
+  HouseTVTopShelf:
+    type: app-extension
+    platform: tvOS
+    sources:
+      - path: TopShelf
+    dependencies:
+      - package: IMDKit
+    info:
+      path: TopShelf/Info.plist
+      properties:
+        CFBundleDisplayName: House TV
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.tv-top-shelf
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ContentProvider
+    entitlements:
+      path: TopShelf/TopShelf.entitlements
+      properties:
+        com.apple.security.application-groups: [group.net.codylab.housetv]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: net.codylab.housetv.topshelf
+        PRODUCT_NAME: HouseTVTopShelf
         TARGETED_DEVICE_FAMILY: "3"
         ENABLE_USER_SCRIPT_SANDBOXING: YES

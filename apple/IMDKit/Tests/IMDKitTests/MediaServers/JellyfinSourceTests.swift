@@ -241,6 +241,28 @@ final class EmbySourceTests: XCTestCase {
         XCTAssertEqual(MediaServerError(.jellyfin, code: 500).errorDescription, "Jellyfin request failed: HTTP 500")
     }
 
+    func testIntroFromSegmentsOnJellyfinAndChaptersOnEmby() async throws { // #71
+        MediaServerStub.reset { r in
+            switch r.url.path {
+            case "/jf/MediaSegments/e1":
+                XCTAssertEqual(r.url.query("includeSegmentTypes"), "Intro")
+                return (200, #"{"Items":[{"Type":"Intro","StartTicks":0,"EndTicks":0},{"Type":"Intro","StartTicks":600000000,"EndTicks":1500000000}]}"#)
+            case "/jf/MediaSegments/e2": return (200, #"{"Items":[]}"#)
+            case "/emby/Users/uid/Items/e1":
+                XCTAssertEqual(r.url.query("Fields"), "Chapters")
+                return (200, #"{"Id":"e1","Chapters":[{"StartPositionTicks":0},{"StartPositionTicks":300000000,"MarkerType":"IntroStart"},{"StartPositionTicks":900000000,"MarkerType":"IntroEnd"}]}"#)
+            case "/emby/Users/uid/Items/e2": return (200, #"{"Id":"e2","Chapters":[{"StartPositionTicks":300000000,"MarkerType":"IntroStart"}]}"#)
+            default: return (404, "")
+            }
+        }
+        let jf = JellyfinSource(baseUrl: "http://jf.test/jf", token: "tok", userId: "uid", header: auth, skip: [], http: MediaServerStub.http())
+        var r = try await jf.intro(id: "e1"); XCTAssertEqual(r, 60_000...150_000)
+        r = try await jf.intro(id: "e2"); XCTAssertNil(r)
+        let emby = JellyfinSource(baseUrl: "http://emby.test/emby", token: "tok", userId: "uid", header: auth, skip: [], emby: true, http: MediaServerStub.http())
+        r = try await emby.intro(id: "e1"); XCTAssertEqual(r, 30_000...90_000)
+        r = try await emby.intro(id: "e2"); XCTAssertNil(r, "no IntroEnd")
+    }
+
     func testProviderForEmbyIsAnEmbySource() async throws {
         MediaServerStub.reset { _ in (200, #"{"Items":[]}"#) }
         let p = Provider(name: "Emby", type: .emby, server: "http://emby.test/emby")

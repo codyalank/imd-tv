@@ -133,6 +133,8 @@ public protocol PlaylistSource: Sendable {
     func reportProgress(_ p: ProgressReport) async throws
     /// Media servers: subtitle files kept beside movie/episode `id`, for the player to side-load.
     func subtitles(id: String) async throws -> [SideSubtitle]
+    /// Media servers (#71): where episode `id`'s intro is, in ms; nil = the server has none marked.
+    func intro(id: String) async throws -> ClosedRange<Int64>?
 }
 
 public extension PlaylistSource {
@@ -142,6 +144,7 @@ public extension PlaylistSource {
     func resumePoints() async throws -> [ResumePoint] { [] }
     func reportProgress(_ p: ProgressReport) async throws {}
     func subtitles(id: String) async throws -> [SideSubtitle] { [] }
+    func intro(id: String) async throws -> ClosedRange<Int64>? { nil }
 }
 
 /// An external subtitle file: `url` may hold PASS_TOKEN (the player puts the login back); `language` ISO code or nil.

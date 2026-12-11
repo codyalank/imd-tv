@@ -19,8 +19,14 @@ struct VodDetailScreen: View {
     @State private var episodeIndex = 0
     @State private var episodeScroll: CGFloat = 0
     @State private var more: [VodTitle] = []
+    /// Season chips' widths (points) and the row's scroll (#73): many seasons scroll instead of squeezing past the edge.
+    @State private var seasonWidths: [Int: CGFloat] = [:]
+    @State private var seasonScroll: CGFloat = 0
+    /// The focused button's id: Play / Resume is one button whose label changes, so focus stays on it when the episodes or
+    /// the resume position arrive (it fell to Favourite on Android, 4d40510), and any other button keeps its focus too.
+    @State private var buttonId: String?
 
-    private struct Action { var label: String; var run: () -> Void }
+    private struct Action { var id: String; var label: String; var run: () -> Void }
 
     var body: some View {
         let item = vm.title(ref)
@@ -45,17 +51,17 @@ struct VodDetailScreen: View {
         let at = resumeAt(row)
         var out: [Action] = []
         if at > 0 {
-            out.append(Action(label: S.s("vod_btn_resume_from", duration(at))) { playMovie(item, at) })
-            out.append(Action(label: S.s("vod_btn_from_start")) { playMovie(item, 0) })
+            out.append(Action(id: "play", label: S.s("vod_btn_resume_from", duration(at))) { playMovie(item, at) })
+            out.append(Action(id: "start", label: S.s("vod_btn_from_start")) { playMovie(item, 0) })
         } else {
-            out.append(Action(label: S.s("vod_btn_play")) { playMovie(item, 0) })
+            out.append(Action(id: "play", label: S.s("vod_btn_play")) { playMovie(item, 0) })
         }
         if app.houseOn, let url = item.streamUrl {
-            out.append(Action(label: S.s("vod_btn_play_everywhere")) { vm.playEverywhere(url, item: item, title: item.name, startMs: at, state: state) })
+            out.append(Action(id: "everywhere", label: S.s("vod_btn_play_everywhere")) { vm.playEverywhere(url, item: item, title: item.name, startMs: at, state: state) })
         }
-        out.append(Action(label: S.s(vm.isFavourite(item) ? "vod_btn_favourited" : "vod_btn_favourite")) { vm.toggleFavourite(item) })
+        out.append(Action(id: "fav", label: S.s(vm.isFavourite(item) ? "vod_btn_favourited" : "vod_btn_favourite")) { vm.toggleFavourite(item) })
         let watched = row?.completed == true
-        out.append(Action(label: S.s(watched ? "vod_btn_watched" : "vod_btn_mark_watched")) { vm.setWatched(item, !watched) })
+        out.append(Action(id: "watched", label: S.s(watched ? "vod_btn_watched" : "vod_btn_mark_watched")) { vm.setWatched(item, !watched) })
         return out
     }
 
@@ -97,10 +103,17 @@ struct VodDetailScreen: View {
     }
 
     private func buttons(_ actions: [Action]) -> some View {
-        HStack(spacing: 8.dp) {
-            ForEach(Array(actions.enumerated()), id: \.offset) { i, a in VodButton(text: a.label, focused: area == .buttons && i == button) }
+        let at = focusedButton(actions)
+        return HStack(spacing: 8.dp) {
+            ForEach(Array(actions.enumerated()), id: \.offset) { i, a in VodButton(text: a.label, focused: area == .buttons && i == at) }
         }
         .fixedSize()
+    }
+
+    /// The focused button's index now: the one with the id focused last when it's still there (4d40510).
+    private func focusedButton(_ actions: [Action]) -> Int {
+        if let id = buttonId, let i = actions.firstIndex(where: { $0.id == id }) { return i }
+        return min(button, max(0, actions.count - 1))
     }
 
     // MARK: series
@@ -128,23 +141,23 @@ struct VodDetailScreen: View {
         if let next {
             let ne = next.episode
             if next.resume {
-                out.append(Action(label: S.s("vod_btn_resume_episode", ne.season, ne.number)) { playEpisode(item, ne, next.startMs) })
-                out.append(Action(label: S.s("vod_btn_from_start")) { playEpisode(item, ne, 0) })
+                out.append(Action(id: "play", label: S.s("vod_btn_resume_episode", ne.season, ne.number)) { playEpisode(item, ne, next.startMs) })
+                out.append(Action(id: "start", label: S.s("vod_btn_from_start")) { playEpisode(item, ne, 0) })
             } else {
-                out.append(Action(label: S.s("vod_btn_play_episode", ne.season, ne.number)) { playEpisode(item, ne, 0) })
+                out.append(Action(id: "play", label: S.s("vod_btn_play_episode", ne.season, ne.number)) { playEpisode(item, ne, 0) })
             }
         } else {
-            out.append(Action(label: S.s("vod_btn_play")) {})
+            out.append(Action(id: "play", label: S.s("vod_btn_play")) {})
         }
         if app.houseOn, let next {
             let ne = next.episode, at = next.resume ? next.startMs : 0
-            out.append(Action(label: S.s("vod_btn_play_everywhere")) {
+            out.append(Action(id: "everywhere", label: S.s("vod_btn_play_everywhere")) {
                 vm.playEverywhere(ne.streamUrl, item: item, episode: ne.remoteId, title: episodeTitle(item, ne), startMs: at, state: state)
             })
         }
-        out.append(Action(label: S.s(vm.isFavourite(item) ? "vod_btn_favourited" : "vod_btn_favourite")) { vm.toggleFavourite(item) })
+        out.append(Action(id: "fav", label: S.s(vm.isFavourite(item) ? "vod_btn_favourited" : "vod_btn_favourite")) { vm.toggleFavourite(item) })
         if let ne = next?.episode {
-            out.append(Action(label: S.s("vod_btn_mark_episode_watched", ne.number)) { vm.setWatched(item, true, episode: ne.remoteId) })
+            out.append(Action(id: "epwatched", label: S.s("vod_btn_mark_episode_watched", ne.number)) { vm.setWatched(item, true, episode: ne.remoteId) })
         }
         return out
     }
@@ -164,16 +177,26 @@ struct VodDetailScreen: View {
             .padding(.leading, 50.dp).padding(.top, 55.dp)
             VStack(alignment: .leading, spacing: 0) {
                 if d == nil { Text(S.s("vod_loading_episodes")).font(.inter(12)).foregroundStyle(theme.colors.muted.color) }
+                // Scrolls (#73): chips keep their size (one line) and the row slides to keep the focused one in view.
                 HStack(spacing: 6.dp) {
                     ForEach(Array(ss.enumerated()), id: \.offset) { i, s in
                         let f = area == .seasons && i == seasonIndex
-                        Text(S.s("vod_season_tab", s)).font(.inter(11.5, .medium))
+                        Text(S.s("vod_season_tab", s)).font(.inter(11.5, .medium)).lineLimit(1).fixedSize()
                             .foregroundStyle(s == sel ? Color.black : theme.colors.muted.color)
                             .padding(.horizontal, 13.dp).padding(.vertical, 5.dp)
                             .background(RoundedRectangle(cornerRadius: 15.dp).fill(s == sel ? Color.white : Color(argb: 0x14FFFFFF)))
                             .padding(2.dp)
                             .overlay(RoundedRectangle(cornerRadius: 17.dp).strokeBorder(f ? Color.white : .clear, lineWidth: 1.5.dp))
+                            .background(GeometryReader { g in Color.clear.preference(key: SeasonWidths.self, value: [i: g.size.width]) })
                     }
+                }
+                .fixedSize()
+                .offset(x: -seasonScroll)
+                .frame(width: 910.dp, alignment: .leading)
+                .onPreferenceChange(SeasonWidths.self) { w in
+                    seasonWidths = w
+                    // The season shown (the next episode's) is in view before the row gets the focus.
+                    if let i = ss.firstIndex(of: sel ?? -1) { scrollSeasons(to: i) }
                 }
                 .padding(.bottom, 13.dp)
                 HStack(alignment: .top, spacing: 13.dp) {
@@ -249,18 +272,18 @@ struct VodDetailScreen: View {
         switch area {
         case .buttons:
             switch e.key {
-            case .left: if e.isDown { button = max(0, button - 1) }
-            case .right: if e.isDown { button = min(actions.count - 1, button + 1) }
+            case .left: if e.isDown { button = max(0, focusedButton(actions) - 1) }
+            case .right: if e.isDown { button = min(actions.count - 1, focusedButton(actions) + 1) }
             case .down:
                 if e.isDown {
                     if item.kind == .movie { if !more.isEmpty { area = .more } }
-                    else if !ss.isEmpty { area = .seasons; seasonIndex = max(0, ss.firstIndex(of: selectedSeason(item, d) ?? -1) ?? 0) }
+                    else if !ss.isEmpty { area = .seasons; seasonIndex = max(0, ss.firstIndex(of: selectedSeason(item, d) ?? -1) ?? 0); scrollSeasons(to: seasonIndex) }
                 }
-            case .select: if !e.isDown && fresh, actions.indices.contains(button) { actions[button].run() }
+            case .select: if !e.isDown && fresh { let i = focusedButton(actions); if actions.indices.contains(i) { actions[i].run() } }
             case .up: break
             default: return false
             }
-            button = min(button, max(0, actions.count - 1))
+            if e.key == .left || e.key == .right { button = min(button, max(0, actions.count - 1)); buttonId = actions.indices.contains(button) ? actions[button].id : nil }
         case .more:
             switch e.key {
             case .left: if e.isDown { setMore(max(0, moreIndex - 1)) }
@@ -273,8 +296,8 @@ struct VodDetailScreen: View {
         case .seasons:
             switch e.key {
             // Focusing a season tab picks it (onFocused), as on Android.
-            case .left: if e.isDown, seasonIndex > 0 { seasonIndex -= 1; pickSeason(ss[seasonIndex]) }
-            case .right: if e.isDown, seasonIndex + 1 < ss.count { seasonIndex += 1; pickSeason(ss[seasonIndex]) }
+            case .left: if e.isDown, seasonIndex > 0 { seasonIndex -= 1; pickSeason(ss[seasonIndex]); scrollSeasons(to: seasonIndex) }
+            case .right: if e.isDown, seasonIndex + 1 < ss.count { seasonIndex += 1; pickSeason(ss[seasonIndex]); scrollSeasons(to: seasonIndex) }
             case .up: if e.isDown { area = .buttons }
             case .down: if e.isDown, !eps.isEmpty { area = .episodes; episodeIndex = min(episodeIndex, eps.count - 1) }
             case .select: if !e.isDown && fresh, ss.indices.contains(seasonIndex) { pickSeason(ss[seasonIndex]) }
@@ -308,8 +331,22 @@ struct VodDetailScreen: View {
         moreScroll = keepInView(moreScroll, index: moreIndex, item: 116, gap: 11, visible: 910 - 50)
     }
 
+    /// Keeps season chip `i` inside the row's 860 dp (as the episodes below), by the measured chip widths.
+    private func scrollSeasons(to i: Int) {
+        let gap = 6.dp, visible = (910 - 50).dp
+        let x = (0..<i).reduce(CGFloat(0)) { $0 + (seasonWidths[$1] ?? 0) + gap }
+        let w = seasonWidths[i] ?? 0
+        if x < seasonScroll { seasonScroll = x } else if x + w > seasonScroll + visible { seasonScroll = x + w - visible }
+    }
+
     private func setEpisode(_ i: Int) {
         episodeIndex = max(0, i)
         episodeScroll = keepInView(episodeScroll, index: episodeIndex, item: 216, gap: 13, visible: 910 - 50)
     }
+}
+
+/// Season chip widths by index (#73).
+private struct SeasonWidths: PreferenceKey {
+    static let defaultValue: [Int: CGFloat] = [:]
+    static func reduce(value: inout [Int: CGFloat], nextValue: () -> [Int: CGFloat]) { value.merge(nextValue()) { $1 } }
 }

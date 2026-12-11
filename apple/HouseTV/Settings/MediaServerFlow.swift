@@ -8,6 +8,8 @@ enum ServerStep {
     case servers([PlexServer])
     case address
     case signIn(name: String, user: String, password: String, error: String?)
+    /// Stremio add-ons entered so far by address (#42), and why the last one wasn't added.
+    case addons(names: [String], error: String?)
     case libraries(name: String, libs: [(key: String, title: String, kind: Kind)], skip: Set<String>, provider: Provider, secret: ProviderSecret)
     case adding(String)
     case done(String)
@@ -138,6 +140,42 @@ final class ServerAddFlow {
         step = .libraries(name: name, libs: libs, skip: Set(libs.filter { plexSkipByDefault($0.title) }.map(\.key)),
                           provider: Provider(name: name, type: .stremio, server: server),
                           secret: ProviderSecret(login: Login(username: "", password: key)))
+    }
+
+    // MARK: Stremio add-ons by address, no account (#42, for Nuvio users)
+
+    private var addonList: [(url: String, addon: StremioAddon)] = []
+
+    func startAddons() { job?.cancel(); addonList = []; step = .address }
+
+    func addAddon(_ typed: String) {
+        launch {
+            let names = self.addonList.map(\.addon.name)
+            self.step = .working(S.s("set_b_jf_connecting"))
+            // Never the typed address in a message or the log: it can hold keys.
+            var got: StremioAddon?
+            if let url = stremioAddonManifest(typed) {
+                do { got = try await StremioAuth().addon(url) } catch is CancellationError { throw CancellationError() } catch {}
+                if let got, !self.addonList.contains(where: { $0.url == url }) { self.addonList.append((url, got)) }
+            }
+            self.step = .addons(names: self.addonList.isEmpty ? names : self.addonList.map(\.addon.name),
+                                error: got == nil ? S.s("set_b_stremio_addon_bad") : nil)
+        }
+    }
+
+    /// Stream add-ons only: Cinemeta joins them, or there'd be nothing to list.
+    func addonsDone() {
+        launch {
+            self.step = .working(S.s("set_b_jf_connecting"))
+            let auth = StremioAuth()
+            if self.addonList.allSatisfy({ $0.addon.catalogs.isEmpty }) { self.addonList.append((CINEMETA, try await auth.addon(CINEMETA))) }
+            let cats = auth.catalogs(self.addonList.map(\.addon))
+            let libs = cats.map { (key: $0.key, title: $0.name, kind: $0.kind) }
+            let name = "Stremio add-ons"
+            self.step = .libraries(name: name, libs: libs, skip: Set(libs.filter { plexSkipByDefault($0.title) }.map(\.key)),
+                                   provider: Provider(name: name, type: .stremio, server: STREMIO_ADDONS_URL),
+                                   secret: ProviderSecret(login: Login(username: "", password: stremioAddonsKey(self.addonList.map(\.url)))))
+        }
     }
 
     // MARK: sign in by password (Jellyfin, Emby, Stremio)

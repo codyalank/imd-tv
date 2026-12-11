@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import AVFoundation
 import IMDKit
 
@@ -8,7 +9,7 @@ struct StreamFormats: Equatable {
     static let unknown = StreamFormats()
 }
 
-func resolutionLabel(_ h: Int) -> String { h < 720 ? "SD" : h < 1080 ? "HD" : h < 2160 ? "FULL HD" : "4K" }
+func resolutionLabel(_ h: Int) -> String { resolutionBadge(h) } // widescreen 4K films badge as 4K (#91)
 
 /// Overlay badges: resolution, frame rate, audio layout — unknowns left out.
 func badges(_ f: StreamFormats) -> [String] {
@@ -47,6 +48,8 @@ final class MediaPlayer: ObservableObject {
     @Published private(set) var engineName = ""
     /// Bumped when a stream fails, so screens can show "Can't play".
     @Published private(set) var errorTick = 0
+    /// A movie or episode played to its end: its link (PlayerManager.ended; Auto-play next episode, #71).
+    let ended = PassthroughSubject<String, Never>()
 
     /// Holds the current engine's view; screens host it with `PlayerSurface`.
     let host = UIView()
@@ -151,6 +154,7 @@ final class MediaPlayer: ObservableObject {
     }
 
     func engineBuffering(_ e: PlaybackEngine, _ b: Bool) { if e === engine { buffering = b } }
+    func engineEnded(_ e: PlaybackEngine) { if e === engine, let u = playingUrl { ended.send(u) } }
     func engineFormats(_ e: PlaybackEngine, _ f: StreamFormats) { if e === engine { formats = f } }
 
     func setPaused(_ p: Bool) { engine?.setPaused(p); paused = p }
@@ -223,6 +227,7 @@ final class AVEngine: NSObject, PlaybackEngine {
     private weak var owner: MediaPlayer?
     private var observers: [NSKeyValueObservation] = []
     private var stallObserver: Any?
+    private var endObserver: Any?
 
     init(owner: MediaPlayer) {
         self.owner = owner
@@ -260,6 +265,9 @@ final class AVEngine: NSObject, PlaybackEngine {
                 self.owner?.engineFailed(self, err?.localizedDescription ?? "Playback stopped")
             }
         }
+        endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { if let self { self.owner?.engineEnded(self) } }
+        }
         player.replaceCurrentItem(with: item)
         if startMs > 0 { player.seek(to: CMTime(value: startMs, timescale: 1000)) }
         player.play()
@@ -283,6 +291,7 @@ final class AVEngine: NSObject, PlaybackEngine {
     func stop() {
         observers.removeAll()
         if let s = stallObserver { NotificationCenter.default.removeObserver(s) }
+        if let s = endObserver { NotificationCenter.default.removeObserver(s) }
         player.pause()
         player.replaceCurrentItem(with: nil)
     }

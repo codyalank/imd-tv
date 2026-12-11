@@ -5,4 +5,6 @@
     <string name="set_tv_logo_pack_note">Logo packs are imported on the Android app; a sync brings logos picked by web address.</string>
     <!-- 1.1.0 port (setup): pl_welcome with this app's name. -->
     <string name="pl_welcome_tv">Welcome to House TV</string>
+    <string name="tvos_home_live_expl">The Top Shelf shows the channel you watched last, to open it in one press</string>
+    <string name="tvos_home_vod_expl">Movies and series you\'re part-way through, in the Top Shelf</string>
 </resources>

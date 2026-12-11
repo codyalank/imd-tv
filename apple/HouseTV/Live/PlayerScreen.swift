@@ -24,6 +24,7 @@ struct PlayerScreen: View {
             PlayerSurface(fill: app.settings.videoAspect == .FILL).ignoresSafeArea()
             if let vm, overlay { LiveOverlay(vm: vm) }
             if !live && controls { VodControls(title: title, seekTo: seekPreview, onPlayEverywhere: onPlayEverywhere) }
+            if !live { VodPlayerButtons() } // Skip intro / Next episode (#71)
             if player.buffering && player.error == nil { Spinner(size: 40.dp) }
             if showClock { PlayerClockView().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(.top, 27.dp).padding(.trailing, 48.dp) }
             if let err = player.error {
@@ -91,6 +92,7 @@ struct PlayerScreen: View {
     }
 
     private func vodKey(_ e: KeyEvent) -> Bool {
+        if seekPreview == nil && VodModel.shared.playerKey(e, controlsShown: controls) { return true } // Skip intro / Next episode (#71)
         switch e.key {
         case .playPause:
             if e.isDown { player.togglePause(); controls = true }

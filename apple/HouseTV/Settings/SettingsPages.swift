@@ -52,7 +52,9 @@ struct SettingsBuilder {
             ]
             case .EPG: return epgGroup()
             case .VOD:
-                return [Rows.choice("vod.sort", S.s("set_b_vod_sort"), S.s("set_b_vod_sort_expl"), VodSort.allCases, s.vodSort,
+                // 1.1.0 port (vod): Show Movies & Series tabs (#95).
+                return [Rows.toggle("vod.tabs", S.s("set_b_vod_tabs"), S.s("set_b_vod_tabs_expl"), s.vodTabs) { on in set { $0.vodTabs = on } },
+                        Rows.choice("vod.sort", S.s("set_b_vod_sort"), S.s("set_b_vod_sort_expl"), VodSort.allCases, s.vodSort,
                                     label: vodSortLabel, default: AppSettings().vodSort) { v in set { $0.vodSort = v } }]
             case .PLAYBACK: return playbackGroup()
             case .APPEARANCE:
@@ -123,6 +125,14 @@ struct SettingsBuilder {
                 var q = p; q.name = n
                 Task { await app.update(q, resync: false) }
             })
+            // 1.1.0 port (vod): the add-ons-by-address playlist takes more add-ons (#42).
+            if p.server == STREMIO_ADDONS_URL, let sec = app.secret(p) {
+                r.append(Rows.edit("p.addon", S.s("set_b_stremio_addon_another"), "", value: nil, initial: "https://", keyboard: .URL) { u in
+                    guard let url = stremioAddonManifest(u) else { return }
+                    var s = sec; s.login = Login(username: "", password: stremioAddonsKey(sec.login?.password ?? "", adding: url))
+                    Task { await app.update(p, s) }
+                })
+            }
             if p.type != .stremio {
                 r.append(Rows.edit("p.url", S.s("set_b_jf_address_row"), "", value: p.server, initial: p.server, keyboard: .URL) { u in
                     guard !u.isEmpty else { return }
@@ -201,6 +211,8 @@ struct SettingsBuilder {
             case .code(let c, let e, _)?: return (S.s("set_b_plex_code", c), e)
             case .working(let w)?: return (w, "")
             case .servers?: return (S.s("set_b_plex_pick_server"), "")
+            case .address? where t == .stremio: return (S.s("set_b_stremio_addon"), S.s("set_b_stremio_addon_expl")) // 1.1.0 port (vod), #42
+            case .addons(let names, let err)?: return (S.s("set_b_stremio_addons"), err ?? names.joined(separator: ", ")) // 1.1.0 port (vod)
             case .address?: return (S.s(t == .emby ? "set_b_emby_address" : "set_b_jf_address"), S.s(t == .emby ? "set_b_emby_address_expl" : "set_b_jf_address_expl"))
             case .signIn(let n, _, _, let err)?:
                 return (S.s("set_b_jf_sign_in_title", n), err ?? S.s(t == .stremio ? "set_b_stremio_sign_in_expl" : t == .emby ? "set_b_emby_sign_in_expl" : "set_b_jf_sign_in_expl"))
@@ -214,7 +226,7 @@ struct SettingsBuilder {
         r.append(Rows.action("sv.top", title, expl, busy: busy) {
             switch step {
             case nil: f.start()
-            case .code?, .address?, .signIn?, .done?, .failed?: f.cancel()
+            case .code?, .address?, .addons?, .signIn?, .done?, .failed?: f.cancel()
             default: break
             }
         })
@@ -227,6 +239,12 @@ struct SettingsBuilder {
             }
         case .servers(let list)?:
             for srv in list { r.append(Rows.action("sv.srv.\(srv.clientId)", srv.name) { top(); f.pick(srv) }) }
+        // 1.1.0 port (vod): Stremio add-ons by address (#42).
+        case .address? where t == .stremio:
+            r.append(Rows.edit("sv.addr", S.s("set_b_stremio_addon"), "", value: nil, initial: "https://", keyboard: .URL) { typed in top(); f.addAddon(typed) })
+        case .addons(let names, _)?:
+            r.append(Rows.edit("sv.addon", S.s("set_b_stremio_addon_another"), "", value: nil, initial: "https://", keyboard: .URL) { typed in top(); f.addAddon(typed) })
+            if !names.isEmpty { r.append(Rows.action("sv.addons.done", S.s("set_b_stremio_addons_done")) { top(); f.addonsDone() }) }
         case .address?:
             r.append(Rows.edit("sv.addr", S.s("set_b_jf_address_row"), "", value: nil, initial: "http://", keyboard: .URL) { typed in top(); f.connect(typed) })
         case .signIn(_, let user, let pw, _)?:
@@ -244,6 +262,10 @@ struct SettingsBuilder {
         switch step {
         case nil, .adding?, .done?, .failed?: break
         default: r.append(Rows.action("sv.cancel", S.s("live_cancel")) { top(); f.cancel() })
+        }
+        // 1.1.0 port (vod): one add-ons-by-address playlist (#42); more add-ons join it from its playlist page.
+        if t == .stremio, step == nil, !app.providers.contains(where: { $0.server == STREMIO_ADDONS_URL }) {
+            r.append(Rows.action("sv.addons", S.s("set_b_stremio_addon_add"), S.s("set_b_stremio_addon_add_expl")) { top(); f.startAddons() })
         }
         if t == .stremio, step == nil { r.append(.note("sv.limit", S.s("set_b_stremio_limit"))) }
         let idle: Bool = { switch step { case nil, .done?, .failed?: return true; default: return false } }()
@@ -397,6 +419,11 @@ struct SettingsBuilder {
                 set { var d = parseDpadKeys($0.dpadKeys); d[k] = a; $0.dpadKeys = encodeDpadKeys(d) }
             })
         }
+        // 1.1.0 port (vod): Auto-play next episode (#71), after the arrow actions as on Android.
+        r.append(Rows.toggle("pb.autonext", S.s("set_b_autoplay_next"), S.s("set_b_autoplay_next_expl"), s.autoplayNext) { on in set { $0.autoplayNext = on } })
+        // Home screen cards (#67): the Top Shelf here.
+        r.append(Rows.toggle("pb.homelive", S.s("set_b_home_live"), S.s("tvos_home_live_expl"), s.homeLive) { on in set { $0.homeLive = on } })
+        r.append(Rows.toggle("pb.homevod", S.s("set_b_home_vod"), S.s("tvos_home_vod_expl"), s.homeVod) { on in set { $0.homeVod = on } })
         r.append(Rows.toggle("pb.catchup", S.s("set_b_catch_up"), S.s("set_b_catch_up_expl"), s.catchUpOn) { on in set { $0.catchUpOn = on } })
         r.append(Rows.page("pb.subs", S.s("set_a_page_subtitles"), S.s("set_a_page_subtitles_expl")) { m.push(.sub(.subtitles)) })
         return r
