@@ -119,8 +119,8 @@ final class AppSync: ObservableObject {
     func stopBrowsing() { browsing?.cancel(); browsing = nil }
 
     func hello(_ b: FoundSyncBox) async -> Bool { await manager.hello(b) }
-    func pair(_ b: FoundSyncBox, code: String) async -> Bool {
-        let ok = await manager.pair(b, code: code)
+    func pair(_ b: FoundSyncBox, code: String, pullNow: Bool = true) async -> Bool {
+        let ok = await manager.pair(b, code: code, pullNow: pullNow)
         refresh()
         return ok
     }
