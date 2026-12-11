@@ -17,6 +17,9 @@ struct HouseTVApp: App {
         _live = StateObject(wrappedValue: l)
     }
 
+    @Environment(\.scenePhase) private var phase
+    @State private var guideCheck: Task<Void, Never>?
+
     var body: some Scene {
         WindowGroup {
             RootView()
@@ -24,6 +27,22 @@ struct HouseTVApp: App {
                 .environmentObject(state)
                 .environmentObject(live)
                 .preferredColorScheme(.dark)
+        }
+        // #84: back on screen (after standby too), an overdue guide is fetched; 15 s gives Wi-Fi and DNS time after a wake.
+        // While on screen, an hourly check stands in for Android's periodic refresh.
+        .onChange(of: phase) { _, p in
+            guideCheck?.cancel()
+            guard p == .active else { return }
+            guideCheck = Task { @MainActor [app] in
+                try? await Task.sleep(nanoseconds: 15_000_000_000)
+                if Task.isCancelled { return }
+                await app.refreshGuides(.overdue)
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 3_600_000_000_000)
+                    if Task.isCancelled { return }
+                    await app.refreshGuides(.due)
+                }
+            }
         }
     }
 }

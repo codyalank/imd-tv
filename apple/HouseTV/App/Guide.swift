@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import IMDKit
 
 /// The TV guide behind the live screen (Android's EpgRepository + EpgSyncWorker): one GuideStore file, a playlist's own
@@ -32,21 +33,76 @@ final class AppGuide: ObservableObject, GuideData {
         return m.mapValues { $0.map { GuideProgramme(start: $0.start, stop: $0.stop, title: $0.title, desc: $0.desc, episode: $0.episodeNum, ageRating: $0.ageRating) } }
     }
 
-    /// Imports the playlist's guide when it is stale (or `force`), then matches channels to it. A first run adds the
-    /// playlist's own guide URLs (Xtream's xmltv.php, an M3U's x-tvg-url) as sources, like ProviderRepository.add.
+    /// Which sources a refresh imports: `force` all (Update now, a sync), `due` all once one is past Update every (launch,
+    /// hourly: Android's periodic job), `overdue` only those past it by an hour (back on screen, #84).
+    enum Mode { case force, due, overdue }
+
+    /// Why no refresh is running though one is wanted (#113): nil = none waiting; `waitingForNetwork` = no connection
+    /// for 10 s; else the time of the next try after a failed one.
+    @Published private(set) var waiting: Int64?
+    static let waitingForNetwork: Int64 = 0
+
+    /// One refresh at a time (#76): Update now and an automatic run imported the same guide twice when they overlapped.
+    private var tail: Task<Void, Never>?
+    private var queued: Set<String> = []
+    /// The days kept by the last run, so a queued one knows whether a source imported since still has the right days.
+    private var lastDays: (Int, Int)?
+    private var retries: [String: Task<Void, Never>] = [:]
+    private let network = NetworkWatch()
+
+    /// Imports the playlist's guide per `mode`, then matches channels to it. A first run adds the playlist's own guide URLs
+    /// (Xtream's xmltv.php, an M3U's x-tvg-url) as sources, like ProviderRepository.add. `attempt` counts tries after a
+    /// failed run.
     func refresh(_ p: Provider, epgUrls: [String], login: Login?, channels: [Channel], settings: AppSettings, force: Bool = false,
-                 edits: PlaylistEdits = PlaylistEdits()) async {
-        guard let store, !running.contains(p.id) else { return }
+                 edits: PlaylistEdits = PlaylistEdits(), mode: Mode? = nil, playlistUrl: String? = nil, attempt: Int = 0) async {
+        guard let store, !queued.contains(p.id) else { return } // one waiting behind the running one is enough
+        let mode = mode ?? (force ? .force : .due)
+        let queuedAt = guideNowMs()
+        if mode == .force { retries[p.id]?.cancel(); retries[p.id] = nil }
+        queued.insert(p.id)
+        let prev = tail
+        let run = Task { @MainActor in
+            await prev?.value
+            self.queued.remove(p.id)
+            await self.run(p, store: store, epgUrls: epgUrls, login: login, channels: channels, settings: settings, edits: edits, mode: mode,
+                           playlistUrl: playlistUrl, queuedAt: queuedAt, attempt: attempt)
+        }
+        tail = run
+        await run.value
+    }
+
+    private func run(_ p: Provider, store: GuideStore, epgUrls: [String], login: Login?, channels: [Channel], settings: AppSettings,
+                     edits: PlaylistEdits, mode: Mode, playlistUrl: String?, queuedAt: Int64, attempt: Int) async {
+        // #113: no connection: say so after 10 s instead of spinning, and go on when it's back.
+        if !network.online {
+            let w = Task { @MainActor in try? await Task.sleep(nanoseconds: 10_000_000_000); if !Task.isCancelled { self.waiting = Self.waitingForNetwork } }
+            await network.waitOnline()
+            w.cancel(); if waiting == Self.waitingForNetwork { waiting = nil }
+        }
         running.insert(p.id); updating = true; onChange()
         defer { running.remove(p.id); updating = !running.isEmpty; onChange() }
         let id = p.id
         let days = settings.epgDaysToKeep, past = settings.epgPastDays
+        let sameDays = lastDays.map { $0 == (days, past) } ?? false
+        lastDays = (days, past)
+        let interval = settings.epgUpdateIntervalHours
         let order = GuideSourceKind.order(settings.guideOrder), borrow = settings.borrowSiblingGuide
         let wanted = p.epgUrls.isEmpty ? epgUrls : p.epgUrls
         ownUrls[id] = epgUrls
         let own = epgUrls
         let logoRepo = settings.logoOrder.contains(.OPEN_SOURCE) ? logos : nil
-        await Task.detached(priority: .utility) {
+        // Catch-up channels keep their guide as far back as their archive (#75).
+        let catchUp: [String: Int] = settings.catchUpOn
+            ? Dictionary(channels.compactMap { c in c.archiveDays.flatMap { $0 > 0 ? (c.remoteId, $0) : nil } }, uniquingKeysWith: { a, b in max(a, b) }) : [:]
+        // tvOS can end the app mid-import: the run's first start is kept, so the next run skips only what that one imported
+        // and carries on instead of starting over (#66).
+        let startKey = "guide.runStart.\(id)"
+        // One left from long ago (the box was off) is no run to carry on.
+        let firstStart = ((UserDefaults.standard.object(forKey: startKey) as? NSNumber)?.int64Value)
+            .flatMap { guideNowMs() - $0 < Int64(settings.epgUpdateIntervalHours) * 3_600_000 ? $0 : nil }
+        if firstStart == nil { UserDefaults.standard.set(NSNumber(value: guideNowMs()), forKey: startKey) }
+        let outcome: (attempted: Int, failed: Int, due: Int) = await Task.detached(priority: .utility) {
+            var result = (attempted: 0, failed: 0, due: 0)
             do {
                 var sources = try store.sources(provider: id)
                 if sources.isEmpty {
@@ -54,12 +110,27 @@ final class AppGuide: ObservableObject, GuideData {
                     _ = try store.installDefaultNameRules(provider: id)
                     sources = try store.sources(provider: id)
                 }
-                let staleAt = guideNowMs() - 12 * 3_600_000
-                if force || sources.contains(where: { ($0.lastFetched ?? 0) < staleAt }) {
-                    let got = await EpgImporter(store: store).importAll(provider: id, login: login, daysToKeep: days, pastDays: past)
+                let now = guideNowMs()
+                let late = sources.filter { GuideRefresh.overdue(lastFetched: $0.lastFetched, now: now, intervalHours: interval) }
+                let pastInterval = sources.filter { ($0.lastFetched ?? 0) < now - Int64(interval) * 3_600_000 }
+                let due: [EpgSource] = switch mode { case .force: sources; case .due: pastInterval.isEmpty ? [] : sources; case .overdue: late }
+                let dueIds = Set(due.map(\.id))
+                let skip = { (s: EpgSource) -> Bool in
+                    !dueIds.contains(s.id) || GuideRefresh.importedThisRun(lastFetched: s.lastFetched, firstStart: firstStart)
+                        || GuideRefresh.importedSince(lastFetched: s.lastFetched, queued: queuedAt, sameDays: sameDays)
+                }
+                let attempted = sources.filter { !skip($0) }.count
+                result.due = due.count
+                if attempted > 0 {
+                    NSLog("HouseTV: guide refresh %@ started (%@, attempt %ld): %ld of %ld sources", p.name, "\(mode)", attempt + 1, attempted, sources.count)
+                    let got = await EpgImporter(store: store).importAll(provider: id, login: login, daysToKeep: days, pastDays: past,
+                                                                        playlistUrl: playlistUrl, userAgent: p.userAgent, catchUpDays: catchUp, skip: skip)
+                    result.attempted = attempted; result.failed = attempted - got.count
                     NSLog("HouseTV: guide %@: %@", p.name, got.map { "source \($0.key): \($0.value) programmes" }.joined(separator: ", "))
                     for s in (try? store.sources(provider: id)) ?? [] { NSLog("HouseTV: guide source %lld: %@", s.id, s.lastStatus ?? "-") }
                 }
+                // An overdue run where every due guide failed: nothing new to match.
+                if mode == .overdue && result.due > 0 && result.failed == result.due { return result }
                 // The user's guide links and offsets (kept with the channel edits, so a purged guide gets them back).
                 Self.apply(edits, provider: id, own: own, store: store)
                 let r = try await EpgMatcher(store: store).rematch(provider: id, channels: channels, order: order, borrow: borrow,
@@ -69,7 +140,26 @@ final class AppGuide: ObservableObject, GuideData {
             } catch {
                 NSLog("HouseTV: guide %@ failed: %@", p.name, "\(error)")
             }
+            return result
         }.value
+        let again = mode == .overdue ? GuideRefresh.retryOverdue(failed: outcome.failed, attempt: attempt)
+            : GuideRefresh.shouldRetry(attempted: outcome.attempted, failed: outcome.failed) && attempt < 8
+        if again {
+            // A failed run tries again after a back-off (as WorkManager's retry did); the guide says when (#113).
+            let wait = min(GuideRefresh.backoffSeconds(attempt: attempt), 5 * 3600)
+            waiting = guideNowMs() + Int64(wait * 1000)
+            retries[id]?.cancel()
+            retries[id] = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                if Task.isCancelled { return }
+                self.waiting = nil; self.retries[id] = nil
+                await self.refresh(p, epgUrls: epgUrls, login: login, channels: channels, settings: settings, edits: edits, mode: mode,
+                                   playlistUrl: playlistUrl, attempt: attempt + 1)
+            }
+        } else {
+            UserDefaults.standard.removeObject(forKey: startKey)
+            if retries[id] == nil, waiting != nil, waiting != Self.waitingForNetwork { waiting = nil }
+        }
     }
 
     /// Manual links and channel offsets from `edits` into the store: missing or different ones are written, manual links
@@ -156,5 +246,30 @@ final class AppGuide: ObservableObject, GuideData {
 
     func remove(_ provider: String) {
         do { try store?.removeProvider(provider) } catch { NSLog("HouseTV: guide remove: %@", "\(error)") }
+    }
+}
+
+/// Whether the box has a network path, and a wait for one (the guide's "waiting for an internet connection", #113).
+@MainActor
+final class NetworkWatch {
+    private let monitor = NWPathMonitor()
+    private(set) var online = true
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    init() {
+        monitor.pathUpdateHandler = { [weak self] path in
+            let up = path.status == .satisfied
+            Task { @MainActor in
+                guard let self else { return }
+                self.online = up
+                if up { let w = self.waiters; self.waiters = []; w.forEach { $0.resume() } }
+            }
+        }
+        monitor.start(queue: DispatchQueue(label: "guide-network"))
+    }
+
+    func waitOnline() async {
+        if online { return }
+        await withCheckedContinuation { waiters.append($0) }
     }
 }
