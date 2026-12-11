@@ -17,24 +17,78 @@ public struct HubPrefs: Sendable, Hashable {
     public var teamResults: Bool
     /// "Match TV language": Where to watch leaves out channels named for another language.
     public var matchTvLanguage: Bool
+    /// SportsHub › Game reminders (#96).
+    public var reminders: Bool
     public init(sports: Set<String> = Set(HubSport.allCases.map(\.key)), sport: String = "soccer", leagues: Set<String> = [],
-                teams: Set<String> = [], teamResults: Bool = false, matchTvLanguage: Bool = false) {
+                teams: Set<String> = [], teamResults: Bool = false, matchTvLanguage: Bool = false, reminders: Bool = false) {
         self.sports = sports; self.sport = sport; self.leagues = leagues; self.teams = teams; self.teamResults = teamResults; self.matchTvLanguage = matchTvLanguage
+        self.reminders = reminders
     }
 }
 
 public enum HubPage: String, CaseIterable, Sendable { case games, teams, leagues, standings, settings }
 
 extension SportsHub {
-    /// The sport shown: the chosen one if switched on, else the first switched on, else football.
+    /// Change sport's first choice, as AppSettings.sportsSport keeps it (#68): Games shows every sport switched on.
+    public static let allSports = "all"
+
+    /// The sport shown: the chosen one if switched on, else the first switched on, else football. (All sports: the pages
+    /// other than Games are always one sport's, this one.)
     public static func sport(_ p: HubPrefs) -> HubSport {
         HubSport.allCases.first { $0.key == p.sport && p.sports.contains($0.key) } ?? HubSport.allCases.first { p.sports.contains($0.key) } ?? .football
+    }
+
+    /// The sports Games shows: the one picked, or all of them.
+    public static func gameSports(_ p: HubPrefs) -> [HubSport] {
+        p.sport == allSports ? HubSport.allCases.filter { p.sports.contains($0.key) } : [sport(p)]
     }
 
     public static func leagues(_ s: HubSport) -> [HubLeague] { leagues.filter { $0.sport == s } }
 
     /// The leagues whose games a day shows: opt-in ones only when followed.
-    public static func dayLeagues(_ s: HubSport, _ p: HubPrefs) -> [HubLeague] { leagues(s).filter { !$0.optIn || p.leagues.contains($0.id) } }
+    public static func dayLeagues(_ s: HubSport, _ p: HubPrefs) -> [HubLeague] { dayLeagues([s], p) }
+    public static func dayLeagues(_ s: [HubSport], _ p: HubPrefs) -> [HubLeague] {
+        leagues.filter { s.contains($0.sport) && (!$0.optIn || p.leagues.contains($0.id)) }
+    }
+
+    /// All sports is ~50 leagues: each minute only those playing (or about to) are asked again; the rest are [quiet].
+    /// One sport, or nothing fresh shown yet: none.
+    public static func quietLeagues(_ leagues: [HubLeague], sports: Int, shown: HubFetched<[HubGame]>?, now: Int64) -> Set<HubLeague> {
+        guard sports > 1, let shown, !shown.stale else { return [] }
+        let busy = Set(shown.value.filter { $0.state == .in || $0.state == .pre && $0.start < now + 90_000 }.map(\.league))
+        return Set(leagues).subtracting(busy)
+    }
+
+    /// The box's big cards: the favourite teams' games, then the game [picked] below them (254c20c: a game moved onto joins
+    /// the box, with its Stats and lineups).
+    public static func boxGames(_ heroes: [HubGame], picked: HubGame?) -> [HubGame] {
+        guard let picked, !heroes.contains(where: { $0.id == picked.id }) else { return heroes }
+        return heroes + [picked]
+    }
+
+    /// Game reminders (#96) pop up this long before kick-off.
+    public static let remindBeforeGame: Int64 = 5 * 60_000
+
+    /// A game worth a reminder: still to start, at a known time, one of [keys]' teams playing (race weekends left out:
+    /// every session would remind).
+    public static func remindable(_ g: HubGame, keys: Set<String>) -> Bool {
+        g.state == .pre && g.timed && g.race == nil && keys.contains(where: g.has)
+    }
+
+    /// The followed teams' sports: the leagues a reminder check asks for.
+    public static func reminderSports(_ keys: Set<String>) -> [HubSport] {
+        HubSport.allCases.filter { sp in keys.contains { $0.hasPrefix(sp.key + ":") } }
+    }
+
+    /// Before the first check, so moving along the cards doesn't ask about each one passed.
+    public static let lineupSettle: Int64 = 1_500
+
+    /// How long until [g]'s lineups are worth asking for (from 90 min before kick-off); nil = never: only football has them
+    /// on ESPN (bcb1fd5).
+    public static func nextLineupCheck(_ g: HubGame, now: Int64) -> Int64? {
+        if g.league.sport != .football || g.league.sdb || !g.timed || g.state != .pre { return nil }
+        return max(g.start - 90 * 60_000 - now, lineupSettle)
+    }
 
     /// The Standings page's competitions: the followed ones with a table, else every one with a table.
     public static func standingsLeagues(_ s: HubSport, _ p: HubPrefs) -> [HubLeague] {
@@ -60,32 +114,31 @@ extension SportsHub {
         favouritesFirst(list, teams: p.teams, leagues: p.leagues, teamResults: p.teamResults)
     }
 
-    /// Hero games whose lineups are worth asking for: before kick-off, from 90 min out, not yet known to be out. F1 has none.
-    public static func lineupsDue(_ heroes: [HubGame], lineupsOut: [String: Bool], now: Int64) -> [HubGame] {
-        heroes.filter { $0.race == nil && $0.state == .pre && now >= $0.start - 90 * 60_000 && lineupsOut[$0.id] != true }
-    }
-
     /// When lineups come out: 75 min before kick-off in UEFA competitions, 60 elsewhere.
     public static func lineupsAt(_ g: HubGame) -> Int64 { g.start - (g.league.slug.hasPrefix("uefa.") ? 75 : 60) * 60_000 }
 
-    /// Day refresh: every 60 s with a live game (or offline), more often while a favourite's lineups are due, else at the
-    /// next kick-off (+30 s), at most 15 min. [got]: whether this refresh answered.
-    public static func pollDelayMs(got: Bool, games list: [HubGame], heroes: [HubGame], lineupsOut: [String: Bool], now: Int64) -> Int64 {
+    /// Day refresh: every 60 s with a live game (or offline, or a league refused: [got] stale), else at the next kick-off
+    /// (+30 s), at most 15 min. Leagues TheSportsDB's limit left out ([limitedUntil] ahead, [sdb] asked): as soon as it allows.
+    /// (Lineups are no longer this loop's: each card asks for its own, nextLineupCheck.)
+    public static func pollDelayMs(got: HubFetched<[HubGame]>?, games list: [HubGame], now: Int64, limitedUntil: Int64 = 0, sdb: Bool = false) -> Int64 {
         let nextKickOff = list.filter { $0.state == .pre && $0.start > now }.map(\.start).min()
-        if !got { return 60_000 }
-        if list.contains(where: { $0.state == .in }) { return 60_000 }
-        if heroes.contains(where: { $0.state == .pre && now >= $0.start - 90 * 60_000 && lineupsOut[$0.id] != true }) {
-            return min(5 * 60_000, nextKickOff.map { max($0 - now + 30_000, 60_000) } ?? 5 * 60_000)
-        }
-        if let n = nextKickOff { return min(max(n - now + 30_000, 60_000), 15 * 60_000) }
-        return 15 * 60_000
+        let wait: Int64
+        if got == nil || got!.stale { wait = 60_000 }
+        else if list.contains(where: { $0.state == .in }) { wait = 60_000 }
+        else if let n = nextKickOff { wait = min(max(n - now + 30_000, 60_000), 15 * 60_000) }
+        else { wait = 15 * 60_000 }
+        let limited = limitedUntil - now
+        return limited > 0 && sdb ? min(wait, limited + 500) : wait
     }
 
-    /// Match page refresh: 60 s live; before kick-off wake at kick-off (1–15 min); after, 15 min.
-    public static func matchPollDelayMs(_ shown: HubGame, now: Int64) -> Int64 {
+    /// Match page refresh: 60 s live; before kick-off, every 2 min while lineups are due and not out, else wake at kick-off
+    /// (1–15 min); after, 15 min.
+    public static func matchPollDelayMs(_ shown: HubGame, now: Int64, lineupsKnown: Bool = false) -> Int64 {
         switch shown.state {
         case .in: return 60_000
-        case .pre: return min(max(shown.start - now + 30_000, 60_000), 15 * 60_000)
+        case .pre:
+            if !lineupsKnown && nextLineupCheck(shown, now: now) == lineupSettle { return 2 * 60_000 }
+            return min(max(shown.start - now + 30_000, 60_000), 15 * 60_000)
         case .post: return 15 * 60_000
         }
     }
@@ -95,8 +148,12 @@ extension SportsHub {
 
     // MARK: Where to watch (the guide search itself lives with the channel search, outside this module area)
 
-    /// The words to search the guide and channel names for: golf's tournament, F1's weekend, else the home team's names.
+    /// The words to search the guide and channel names for: a TheSportsDB event's sport, NASCAR, tennis players (and
+    /// "tennis"), golf's tournament, F1's weekend, else the home team's names.
     public static func watchQueries(_ g: HubGame) -> [String] {
+        if let w = g.league.sdbWords, g.race != nil { var seen = Set<String>(); return w.filter { seen.insert($0).inserted } }
+        if g.league.sport == .nascar { return ["nascar"] }
+        if g.league.sport == .tennis { return teamNames(g.home) + ["tennis"] }
         if g.league.sport == .golf, let r = g.race { return ["golf"] + r.place.sorted() }
         if g.race != nil { return ["formula 1", "f1", "grand prix"] }
         return teamNames(g.home)
@@ -104,6 +161,9 @@ extension SportsHub {
 
     /// How well a programme's title + description (or an event channel's name) names [g]: nil = not at all, 0 best.
     public static func watchStrength(_ text: String, _ g: HubGame) -> Int? {
+        if g.league.sdb, g.race != nil { return sdbMatch(text, g) }
+        if g.league.sport == .nascar, let r = g.race { return nascarMatch(text, r) }
+        if g.league.sport == .tennis { return tennisMatch(text, g) }
         if g.league.sport == .golf, let r = g.race { return golfMatch(text, r) }
         if let r = g.race { return raceMatch(text, r) }
         return gameMatch(text, g.home, g.away)
@@ -169,14 +229,18 @@ public final class SportsHubModel: ObservableObject {
     /// The day's games for the sport; nil before the first answer. [failed]: no answer and no cache.
     @Published public private(set) var games: HubFetched<[HubGame]>?
     @Published public private(set) var failed = false
-    /// Favourite team's game: whether ESPN has its lineups yet (checked from 90 min before kick-off).
+    /// A box card's game: whether ESPN has its lineups yet (each card asks for its own, watchLineups).
     @Published public private(set) var lineupsOut: [String: Bool] = [:]
+    /// SportsHub › Game reminders (#96): the followed team's game whose popup shows; answering clears it.
+    @Published public var dueGame: HubGame?
+    // Kept in memory, as Android: a restart before kick-off reminds again.
+    private var reminded = Set<String>()
     @Published public private(set) var match: HubFetched<HubMatch>?
     @Published public private(set) var matchFailed = false
     /// F1 drivers' teams: fetched once, when an F1 page first needs them.
     @Published public private(set) var driverTeams: [HubDriverTeam] = []
     private var driverTeamsAsked = false
-    private var shownKey: (HubSport, Int)?
+    private var shownKey: ([HubSport], Int)?
     let clock: @Sendable () -> Date
 
     public init(client: EspnHubClient, prefs: HubPrefs = HubPrefs(), timeZone: TimeZone = .current, clock: @escaping @Sendable () -> Date = { Date() }) {
@@ -185,28 +249,29 @@ public final class SportsHubModel: ObservableObject {
 
     var now: Int64 { Int64(clock().timeIntervalSince1970 * 1000) }
     public var sport: HubSport { SportsHub.sport(prefs) }
+    /// The sports the Games page shows (All sports: every one switched on).
+    public var gameSports: [HubSport] { SportsHub.gameSports(prefs) }
     public var day: HubDay { HubDay.today(timeZone, now: clock()).adding(days: dayOffset) }
     public var heroes: [HubGame] { SportsHub.heroes(games?.value ?? [], prefs) }
     public var favourites: (favourites: [HubGame], rest: [HubGame]) { SportsHub.favourites(games?.value ?? [], prefs) }
 
-    /// One refresh of the shown sport and day; returns how long to wait before the next (ms).
+    /// One refresh of the shown sports and day; returns how long to wait before the next (ms).
     @discardableResult
     public func refreshDay() async -> Int64 {
-        let s = sport, offset = dayOffset
+        let s = gameSports, offset = dayOffset
         // Another sport or day: start over. The same (back from a match page): keep what's shown, refresh in place.
         if shownKey.map({ $0.0 != s || $0.1 != offset }) ?? true { games = nil; failed = false }
         shownKey = (s, offset)
         let leagues = SportsHub.dayLeagues(s, prefs), d = day
         // Nothing shown yet: the last saved games at once ("Updated hh:mm") while ESPN answers.
         if games == nil, let cached = await client.day(leagues, d, cacheOnly: true) { games = cached }
-        let got = await client.day(leagues, d)
+        let quiet = SportsHub.quietLeagues(leagues, sports: s.count, shown: games, now: now)
+        let got = await client.day(leagues, d, quiet: quiet)
         guard shownKey.map({ $0.0 == s && $0.1 == offset }) ?? false else { return 0 } // changed while asking
         if let got { games = got }
         failed = got == nil && games == nil
         let list = games?.value ?? []
-        let heroes = SportsHub.heroes(list, prefs)
-        await checkLineups(heroes)
-        return SportsHub.pollDelayMs(got: got != nil, games: list, heroes: heroes, lineupsOut: lineupsOut, now: now)
+        return SportsHub.pollDelayMs(got: got, games: list, now: now, limitedUntil: await client.limitedUntil, sdb: leagues.contains(where: \.sdb))
     }
 
     /// Polls the day until cancelled.
@@ -217,10 +282,34 @@ public final class SportsHubModel: ObservableObject {
         }
     }
 
-    func checkLineups(_ heroes: [HubGame]) async {
-        for g in SportsHub.lineupsDue(heroes, lineupsOut: lineupsOut, now: now) {
-            guard let m = try? await client.match(g) else { continue }
-            lineupsOut[g.id] = m.value.teams.contains { !$0.starters.isEmpty }
+    /// Asks until [g]'s lineups are out or it has kicked off. Runs while its card shows, followed or only browsed (bcb1fd5):
+    /// the screen runs it in the card's `.task`, so the card going cancels it.
+    public func watchLineups(_ g: HubGame) async {
+        while lineupsOut[g.id] != true && !Task.isCancelled {
+            guard let wait = SportsHub.nextLineupCheck(g, now: now) else { return }
+            try? await Task.sleep(nanoseconds: UInt64(wait) * 1_000_000)
+            if Task.isCancelled { return }
+            if let m = try? await client.match(g), m.value.teams.contains(where: { !$0.starters.isEmpty }) { lineupsOut[g.id] = true }
+            else { try? await Task.sleep(nanoseconds: 2 * 60_000 * 1_000_000) }
+        }
+    }
+
+    /// While the app is open with reminders on (#96): today's games of followed teams, each one's popup
+    /// remindBeforeGame before it starts. tvOS has no background work: nothing reminds while the app is closed.
+    public func watchReminders() async {
+        while !Task.isCancelled {
+            let keys = Set(prefs.teams.map(SportsHub.favouriteTeamKey))
+            let n = now
+            var next: [HubGame] = []
+            if !keys.isEmpty {
+                let leagues = SportsHub.dayLeagues(SportsHub.reminderSports(keys), prefs)
+                next = (await client.day(leagues, HubDay.today(timeZone, now: clock()))?.value ?? [])
+                    .filter { SportsHub.remindable($0, keys: keys) && !reminded.contains($0.id) }.hubStableSorted { $0.start < $1.start }
+            }
+            if Task.isCancelled { return }
+            if dueGame == nil, let g = next.first(where: { $0.start - SportsHub.remindBeforeGame <= n }) { reminded.insert(g.id); dueGame = g }
+            let wait = next.first { !reminded.contains($0.id) }.map { $0.start - SportsHub.remindBeforeGame - n } ?? 30 * 60_000
+            try? await Task.sleep(nanoseconds: UInt64(min(max(wait, 30_000), 30 * 60_000)) * 1_000_000)
         }
     }
 
@@ -230,7 +319,7 @@ public final class SportsHubModel: ObservableObject {
         let m = await client.matchPage(g)
         if let m { match = m }
         matchFailed = m == nil && match == nil
-        return SportsHub.matchPollDelayMs(m?.value.game ?? g, now: now)
+        return SportsHub.matchPollDelayMs(m?.value.game ?? g, now: now, lineupsKnown: m?.value.teams.contains { !$0.starters.isEmpty } == true)
     }
 
     /// Polls the match page until cancelled.

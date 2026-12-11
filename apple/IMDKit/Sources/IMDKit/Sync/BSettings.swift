@@ -4,8 +4,11 @@ import Foundation
 /// (port of Backup.kt's BSettings). Key names and shapes are exactly Android's.
 public struct BSettings: BackupWireCodable, Equatable, Sendable {
     private static let d = AppSettings()
-    /// Android's Sport.entries keys, AppSettings().sports there.
-    public static let allSportKeys = ["soccer", "football", "basketball", "hockey", "rugby", "cricket", "racing", "golf", "mma"]
+    /// Android's Sport.entries keys, AppSettings().sports there (1.1.0).
+    public static let allSportKeys = ["soccer", "football", "basketball", "hockey", "baseball", "rugby", "rugby-league", "australian-football", "cricket",
+                                      "racing", "golf", "tennis", "mma", "nascar", "motorsport", "boxing", "darts", "handball", "gaelic", "wrestling", "lacrosse"]
+    /// The sports of 0.9.1, which the tvOS port began from: a saved set without sportsKnown knew only these.
+    public static let sportKeys091 = ["soccer", "football", "basketball", "hockey", "rugby", "cricket", "racing", "golf", "mma"]
 
     public var theme = d.theme.rawValue
     public var themeColour = d.themeColour.rawValue
@@ -38,6 +41,9 @@ public struct BSettings: BackupWireCodable, Equatable, Sendable {
     public var smbServer = "", smbShare = "", smbFolder = "", smbUser = ""
     public var playlistUpdateHours = d.playlistUpdateHours
     public var sportsTab = d.sportsTab
+    // 1.1.0 port (sports)
+    public var spoilerFree = d.spoilerFree
+    public var sportsReminders = d.sportsReminders
     public var sports: [String] = allSportKeys
     public var sportsSport = d.sportsSport
     public var sportsLeagues: [String] = []
@@ -108,6 +114,8 @@ public struct BSettings: BackupWireCodable, Equatable, Sendable {
         .init("recordTo", \.recordTo), .init("startEarlyMin", \.startEarlyMin), .init("endLateMin", \.endLateMin),
         .init("keepAwake", \.keepAwake), .init("smbServer", \.smbServer), .init("smbShare", \.smbShare), .init("smbFolder", \.smbFolder),
         .init("smbUser", \.smbUser), .init("playlistUpdateHours", \.playlistUpdateHours), .init("sportsTab", \.sportsTab),
+        // 1.1.0 port (sports)
+        .init("spoilerFree", \.spoilerFree), .init("sportsReminders", \.sportsReminders),
         .init("sports", \.sports), .init("sportsSport", \.sportsSport), .init("sportsLeagues", \.sportsLeagues),
         .init("sportsTeams", \.sportsTeams), .init("sportsPreviewFade", \.sportsPreviewFade),
         .init("sportsTeamResults", \.sportsTeamResults), .init("sportsFocusPreview", \.sportsFocusPreview),
@@ -161,6 +169,7 @@ public struct BSettings: BackupWireCodable, Equatable, Sendable {
         b.sportsTab = s.sportsTab; b.sports = s.sports.sorted(); b.sportsSport = s.sportsSport; b.sportsLeagues = s.sportsLeagues.sorted()
         b.sportsTeams = s.sportsTeams.sorted(); b.sportsPreviewFade = s.sportsPreviewFade; b.sportsTeamResults = s.sportsTeamResults
         b.sportsFocusPreview = s.sportsFocusPreview
+        b.spoilerFree = s.spoilerFree; b.sportsReminders = s.sportsReminders // 1.1.0 port (sports)
         if let c = carry { b.recordTo = c.recordTo; b.smbServer = c.smbServer; b.smbShare = c.smbShare; b.smbFolder = c.smbFolder; b.smbUser = c.smbUser }
         return b
     }
@@ -215,6 +224,7 @@ public struct BSettings: BackupWireCodable, Equatable, Sendable {
         s.sportsTab = sportsTab; s.sports = Set(sports); s.sportsSport = sportsSport; s.sportsLeagues = Set(sportsLeagues)
         s.sportsTeams = Set(sportsTeams); s.sportsPreviewFade = sportsPreviewFade; s.sportsTeamResults = sportsTeamResults
         s.sportsFocusPreview = sportsFocusPreview
+        s.spoilerFree = spoilerFree; s.sportsReminders = sportsReminders // 1.1.0 port (sports)
         return s.clamped()
     }
 }
