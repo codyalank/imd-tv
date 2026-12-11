@@ -12,7 +12,6 @@
     <string name="sports_favourites_title">Οι ομάδες και οι διοργανώσεις σας</string>
     <string name="sports_no_favourites">Δεν υπάρχουν αγώνες για τις ομάδες ή τις διοργανώσεις σας αυτή την ημέρα. Επιλέξτε τις στις Αγαπημένες ομάδες και στις Αγαπημένες διοργανώσεις.</string>
     <string name="sports_no_games">Δεν υπάρχουν αγώνες αυτή την ημέρα.</string>
-    <string name="sports_no_other_games">Δεν υπάρχουν άλλοι αγώνες αυτή την ημέρα.</string>
     <string name="sports_stats">Στατιστικά / Όλες οι ροές</string>
     <string name="sports_preview">Προεπισκόπηση</string>
     <string name="sports_updated">Ενημερώθηκε %1$s</string>
@@ -42,6 +41,12 @@
     <string name="sports_sport_cricket">Κρίκετ</string>
     <string name="sports_show_tab">Εμφάνιση SportsHub</string>
     <string name="sports_show_tab_expl">Η καρτέλα SportsHub στο επάνω μενού. Τα σκορ φορτώνονται μόνο όσο είναι ανοιχτή.</string>
+    <string name="sports_spoiler_free">Χωρίς spoiler</string>
+    <string name="sports_spoiler_free_expl">Απόκρυψη σκορ, αποτελεσμάτων, γεγονότων αγώνα και πρόσφατης φόρμας</string>
+    <string name="sports_reminders">Υπενθυμίσεις αγώνων</string>
+    <string name="sports_reminders_expl">Ειδοποίηση 5 λεπτά πριν παίξει μια ομάδα που ακολουθείτε, με Παρακολούθηση όταν το δείχνει ο οδηγός. Τα σκορ φορτώνονται όσο η εφαρμογή είναι ανοιχτή</string>
+    <string name="sports_reminder_body">Το %1$s ξεκινά στις %2$s</string>
+    <string name="sports_reminder_match">Λεπτομέρειες αγώνα</string>
     <string name="sports_preview_fade">Σταδιακή απόκρυψη προεπισκόπησης</string>
     <string name="sports_preview_fade_expl">Η προεπισκόπηση σβήνει στο φόντο, όπως ο οδηγός TV. Ανενεργό: πλαίσιο.</string>
     <string name="sports_sports_title">Αθλήματα</string>
@@ -83,4 +88,17 @@
     <string name="sports_col_ga">GA</string>
     <string name="sports_last5">Τελευταία 5</string>
     <string name="sports_region_asia">Ασία</string>
+    <string name="sports_all">Όλα τα αθλήματα</string>
+    <string name="sports_sport_motorsport">Μηχανοκίνητος αθλητισμός</string>
+    <string name="sports_sport_boxing">Πυγμαχία</string>
+    <string name="sports_sport_darts">Βελάκια</string>
+    <string name="sports_sport_handball">Χάντμπολ</string>
+    <string name="sports_sport_gaelic">Γαελικά αθλήματα</string>
+    <string name="sports_sport_wrestling">Πάλη</string>
+    <string name="sports_sport_lacrosse">Λακρός</string>
+    <string name="sports_sport_baseball">Μπέιζμπολ</string>
+    <string name="sports_sport_rugby_league">Ράγκμπι λιγκ</string>
+    <string name="sports_sport_aussie_rules">Αυστραλιανό ποδόσφαιρο</string>
+    <string name="sports_sport_tennis">Τένις</string>
+    <string name="sports_no_team_list">Αυτό το άθλημα δεν έχει ομάδες για παρακολούθηση.</string>
 </resources>

@@ -133,6 +133,11 @@
     <!-- Grabación: lista -->
     <string name="vod_rec_status_scheduled">Programada</string>
     <string name="vod_rec_status_recording">Grabando · termina %1$s</string>
+    <string name="vod_rec_status_saving">Guardando desde catch-up · %1$s</string>
+    <string name="vod_rec_resume_q">La descarga de %1$s se interrumpió. ¿Reanudar?</string>
+    <string name="vod_rec_resume">Reanudar descarga</string>
+    <string name="vod_rec_not_now">Ahora no</string>
+    <string name="vod_rec_reason_cant_resume">Detenida — el proveedor no puede reanudar esta descarga</string>
     <string name="vod_rec_status_stopped">Detenida</string>
     <string name="vod_rec_status_failed">Fallida</string>
     <string name="vod_rec_reason_app_closed">Detenida — se cerró la aplicación</string>
@@ -214,4 +219,7 @@
     <string name="vod_search_no_programmes">No se han encontrado programas</string>
     <string name="vod_search_on_now">En emisión</string>
     <string name="vod_stremio_no_stream">No hay ninguna transmisión reproducible: los complementos de este título ofrecen solo torrents o nada</string>
+    <string name="vod_external_none">Ninguna app de este dispositivo puede reproducirlo</string>
+    <string name="vod_skip_intro">Saltar intro</string>
+    <string name="vod_next_episode">Siguiente episodio</string>
 </resources>

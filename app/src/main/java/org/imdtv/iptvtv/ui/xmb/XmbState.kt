@@ -6,7 +6,7 @@ import org.imdtv.iptvtv.ui.Tab
 enum class XmbColumn(val tab: Tab) { SETTINGS(Tab.SETTINGS), SEARCH(Tab.SEARCH), LIVE(Tab.LIVE), MOVIES(Tab.MOVIES), SERIES(Tab.SERIES), RECORDINGS(Tab.RECORDINGS) }
 
 /** The icon row: Recordings only while recording is switched on. */
-fun xmbColumns(recordingOn: Boolean): List<XmbColumn> = XmbColumn.entries.filter { it != XmbColumn.RECORDINGS || recordingOn }
+fun xmbColumns(recordingOn: Boolean): List<XmbColumn> = XmbColumn.entries.filter { (it != XmbColumn.RECORDINGS || recordingOn) && it.tab in org.imdtv.iptvtv.ui.visibleTabs(true, true) }
 
 /** Focus in the XMB: a column, an item in it, and optionally an open folder with its own item. */
 data class XmbState(val column: XmbColumn = XmbColumn.LIVE, val item: Int = 0, val folder: Int? = null, val folderItem: Int = 0) {

@@ -150,6 +150,8 @@
     <string name="set_a_epg_sources_playlist_expl">Adaugă, redenumește, decalează sau elimină sursele de ghid ale acestui playlist</string>
     <string name="set_a_borrow_guide">Împrumută ghid de la canale similare</string>
     <string name="set_a_borrow_guide_expl">Un canal fără ghid îl folosește pe cel al canalului cu același nume, ex. Sport HEVC folosește Sport</string>
+    <string name="set_a_name_guide">Canale de evenimente: numele ca ghid</string>
+    <string name="set_a_name_guide_expl">Canalele fără ghid al căror nume e un eveniment („ESPN+ 07: Duke vs UNC 7:00 PM”) arată numele ca emisiune. Orice canal: țineți OK › Opțiuni ghid</string>
     <string name="set_a_clear_guide">Șterge datele ghidului</string>
     <string name="set_a_clear_guide_confirm">Apasă OK din nou — ghidul rămâne gol până la următoarea actualizare</string>
     <string name="set_a_clear_guide_expl">Elimină emisiunile descărcate și legăturile automate de canale</string>
@@ -333,4 +335,19 @@
     <string name="set_a_deleting">Se șterge…</string>
     <string name="set_a_mark_playing">Marchează canalul redat</string>
     <string name="set_a_mark_playing_expl">Un ▶ înaintea numelui canalului redat, ca să-l găsești din nou după ce derulezi ghidul</string>
+    <string name="set_a_playlist_guide">Numele listei în ghid</string>
+    <string name="set_a_playlist_guide_expl">Arată lângă ceas din ce listă este ghidul</string>
+    <string name="set_a_rail_docked">Categorii mereu în stânga</string>
+    <string name="set_a_rail_docked_expl">Afișează mereu lista de categorii lângă ghid; Stânga din prima coloană intră în ea</string>
+    <string name="set_a_playlist_player">Numele listei în player</string>
+    <string name="set_a_playlist_player_expl">Arată deasupra numelui canalului din ce listă este canalul redat</string>
+    <string name="set_a_account">Cont</string>
+    <string name="set_a_account_unavailable">Furnizorul nu a răspuns. OK încearcă din nou.</string>
+    <string name="set_a_account_expires">Expiră la %1$s</string>
+    <string name="set_a_account_no_expiry">Fără dată de expirare</string>
+    <string name="set_a_account_connections">%1$d din %2$d conexiuni folosite</string>
+    <string name="set_a_time_offset_all">Decalaj orar: toate ghidurile</string>
+    <string name="set_a_time_offset_all_expl">Setează același decalaj pentru toate ghidurile de mai jos. Un canal cu decalaj propriu îl păstrează</string>
+    <string name="set_a_logo_size">Dimensiunea siglei canalului</string>
+    <string name="set_a_logo_size_expl">Sigla din antetul ghidului și din informațiile pe ecran complet. Un antet mediu arată fiecare mărime puțin mai mică; unul mic rămâne la Mediu</string>
 </resources>

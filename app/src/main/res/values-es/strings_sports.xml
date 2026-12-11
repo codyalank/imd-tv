@@ -12,7 +12,6 @@
     <string name="sports_favourites_title">Tus equipos y competiciones</string>
     <string name="sports_no_favourites">No hay partidos de tus equipos o competiciones este día. Elígelos en Equipos favoritos y Competiciones favoritas.</string>
     <string name="sports_no_games">No hay partidos este día.</string>
-    <string name="sports_no_other_games">No hay otros partidos este día.</string>
     <string name="sports_stats">Estadísticas / Todas las emisiones</string>
     <string name="sports_preview">Previa</string>
     <string name="sports_updated">Actualizado %1$s</string>
@@ -42,6 +41,12 @@
     <string name="sports_sport_cricket">Críquet</string>
     <string name="sports_show_tab">Mostrar SportsHub</string>
     <string name="sports_show_tab_expl">La pestaña SportsHub del menú superior. Los resultados solo se consultan mientras está abierta.</string>
+    <string name="sports_spoiler_free">Sin spoilers</string>
+    <string name="sports_spoiler_free_expl">Ocultar marcadores, resultados, incidencias del partido y forma reciente</string>
+    <string name="sports_reminders">Recordatorios de partidos</string>
+    <string name="sports_reminders_expl">Un aviso 5 minutos antes de que juegue un equipo que sigues, con Ver si la guía lo emite. Los marcadores se descargan mientras la app está abierta</string>
+    <string name="sports_reminder_body">%1$s empieza a las %2$s</string>
+    <string name="sports_reminder_match">Detalles del partido</string>
     <string name="sports_preview_fade">Desvanecer vista previa</string>
     <string name="sports_preview_fade_expl">Desvanece la vista previa en el fondo, como la guía de TV. Desactivado: un recuadro.</string>
     <string name="sports_sports_title">Deportes</string>
@@ -82,4 +87,17 @@
     <string name="sports_col_ga">GC</string>
     <string name="sports_last5">Últimos 5</string>
     <string name="sports_region_asia">Asia</string>
+    <string name="sports_all">Todos los deportes</string>
+    <string name="sports_sport_motorsport">Automovilismo</string>
+    <string name="sports_sport_boxing">Boxeo</string>
+    <string name="sports_sport_darts">Dardos</string>
+    <string name="sports_sport_handball">Balonmano</string>
+    <string name="sports_sport_gaelic">Deportes gaélicos</string>
+    <string name="sports_sport_wrestling">Lucha libre</string>
+    <string name="sports_sport_lacrosse">Lacrosse</string>
+    <string name="sports_sport_baseball">Béisbol</string>
+    <string name="sports_sport_rugby_league">Rugby league</string>
+    <string name="sports_sport_aussie_rules">Fútbol australiano</string>
+    <string name="sports_sport_tennis">Tenis</string>
+    <string name="sports_no_team_list">Este deporte no tiene equipos que seguir.</string>
 </resources>

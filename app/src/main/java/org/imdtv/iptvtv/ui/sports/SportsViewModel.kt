@@ -5,6 +5,8 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.delay
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -33,6 +35,9 @@ import java.time.LocalDate
 
 enum class SportsPage { GAMES, TEAMS, LEAGUES, STANDINGS, SETTINGS }
 
+/** Change sport's first choice, as [AppSettings.sportsSport] keeps it (#68). */
+const val ALL_SPORTS = "all"
+
 /** Where a game is on: the channel and the programme that names both teams. */
 data class OnTv(val ch: ChannelEntity, val p: GuideProgramme) { fun liveAt(t: Long) = p.start <= t && t < p.stop }
 
@@ -41,6 +46,15 @@ internal fun sameCountry(a: String?, b: String?) = a == null || b == null || a =
 
 /** The preview pane: a game, and the channel playing it (null = the score card). */
 data class Pane(val game: Game, val tv: OnTv?, val looked: Boolean)
+
+/** The box's big cards: the favourite teams' games, then the game [picked] below them. */
+internal fun boxGames(heroes: List<Game>, picked: Game?) = if (picked == null || heroes.any { it.id == picked.id }) heroes else heroes + picked
+
+/** Game reminders (#96) pop up this long before kick-off. */
+const val REMIND_BEFORE_GAME = 5 * 60_000L
+
+/** A game worth a reminder: still to start, at a known time, one of [keys]' teams playing (race weekends left out: every session would remind). */
+internal fun remindable(g: Game, keys: Set<String>) = g.state == GameState.PRE && g.timed && g.race == null && keys.any(g::has)
 
 class SportsViewModel(app: Application) : AndroidViewModel(app) {
     private val c = (app as IptvApp).container
@@ -59,18 +73,41 @@ class SportsViewModel(app: Application) : AndroidViewModel(app) {
     val failed = MutableStateFlow(false)
     val pane = MutableStateFlow<Pane?>(null)
     /** True once the user picked a preview: auto-play then leaves the pane alone until the day or sport changes. */
-    private var paneManual = false
-    private var shownKey: Pair<Sport, Int>? = null
+    var paneManual by androidx.compose.runtime.mutableStateOf(false)
+        private set
+    private var shownKey: Pair<List<Sport>, Int>? = null
 
     fun sport(s: AppSettings = settings.value): Sport =
         Sport.entries.find { it.key == s.sportsSport && it.key in s.sports } ?: Sport.entries.firstOrNull { it.key in s.sports } ?: Sport.FOOTBALL
 
+    /** The sports Games shows: the one picked, or all of them. */
+    fun gameSports(s: AppSettings = settings.value): List<Sport> = if (s.sportsSport == ALL_SPORTS) Sport.entries.filter { it.key in s.sports } else listOf(sport(s))
+
     fun leagues(s: Sport) = LEAGUES.filter { it.sport == s }
 
     /** The leagues whose games a day shows: opt-in ones only when followed. */
-    private fun dayLeagues(s: Sport) = leagues(s).filter { !it.optIn || it.id in settings.value.sportsLeagues }
+    private fun dayLeagues(s: List<Sport>) = LEAGUES.filter { it.sport in s }.filter { !it.optIn || it.id in settings.value.sportsLeagues }
 
     fun day(): LocalDate = LocalDate.now().plusDays(dayOffset.value.toLong())
+
+    /** SportsHub › Game reminders (#96): the followed team's game whose popup shows; answering clears it. */
+    val dueGame = MutableStateFlow<Game?>(null)
+    // shortcut: kept in memory, so a restart before kick-off reminds again; persist it if that annoys anyone.
+    private val reminded = HashSet<String>()
+
+    /** While the app is open with reminders on: today's games of followed teams, each one's popup [REMIND_BEFORE_GAME] before it starts. */
+    suspend fun watchReminders() {
+        while (true) {
+            val keys = settings.value.sportsTeams.map { org.imdtv.iptvtv.data.sports.favouriteTeamKey(it) }.toSet()
+            val sports = Sport.entries.filter { sp -> keys.any { it.startsWith(sp.key + ":") } }
+            val now = System.currentTimeMillis()
+            val next = (if (keys.isEmpty()) null else runCatching { espn.day(dayLeagues(sports), LocalDate.now()) }.getOrNull())?.value.orEmpty()
+                .filter { g -> remindable(g, keys) && g.id !in reminded }.sortedBy { it.start }
+            next.firstOrNull { it.start - REMIND_BEFORE_GAME <= now }?.takeIf { dueGame.value == null }?.let { reminded += it.id; dueGame.value = it }
+            val wait = next.firstOrNull { it.id !in reminded }?.let { it.start - REMIND_BEFORE_GAME - now } ?: (30 * 60_000L)
+            delay(wait.coerceIn(30_000L, 30 * 60_000L))
+        }
+    }
 
     suspend fun warm(strip: List<String>) {
         c.providerRepository.activeProviderId.first()?.let { c.search.warm(it, strip, listOf(org.imdtv.iptvtv.data.model.Kind.LIVE)) }
@@ -79,33 +116,42 @@ class SportsViewModel(app: Application) : AndroidViewModel(app) {
     fun update(change: (AppSettings) -> AppSettings) { viewModelScope.launch { c.settings.update(change) } }
 
     /** Polls while the caller (the screen's LaunchedEffect) is alive: every 60 s with a live game, else at the next kick-off or 15 min. */
-    suspend fun poll(sport: Sport, offset: Int, strip: List<String>) {
+    suspend fun poll(sports: List<Sport>, offset: Int, strip: List<String>) {
         // Same sport and day as last time (back from a match page or full screen): keep what's shown, refresh in place.
-        if (shownKey != sport to offset) { games.value = null; failed.value = false; paneManual = false; pane.value = null }
-        shownKey = sport to offset
+        if (shownKey != sports to offset) { games.value = null; failed.value = false; paneManual = false; pane.value = null }
+        // SportsHub opened again: a favourite team's game comes first, not the last game browsed.
+        else if (!returning && heroes(games.value?.value.orEmpty()).isNotEmpty()) paneManual = false
+        shownKey = sports to offset
         // Nothing shown yet: the last saved games at once ("Updated hh:mm"), and the preview's channel lookup starts from them
         // (teams and kick-off don't change) while ESPN answers.
-        if (games.value == null) espn.day(dayLeagues(sport), LocalDate.now().plusDays(offset.toLong()), cacheOnly = true)?.let {
+        if (games.value == null) espn.day(dayLeagues(sports), LocalDate.now().plusDays(offset.toLong()), cacheOnly = true)?.let {
             games.value = it
             viewModelScope.launch { autoPane(strip) }
         }
         while (true) {
-            val got = espn.day(dayLeagues(sport), LocalDate.now().plusDays(offset.toLong()))
+            val leagues = dayLeagues(sports)
+            // All sports is ~50 leagues: each minute only those playing (or about to) are asked again.
+            val soon = System.currentTimeMillis() + 90_000
+            val quiet = if (sports.size == 1 || games.value?.stale != false) emptySet() else
+                leagues.toSet() - games.value!!.value.filter { it.state == GameState.IN || it.state == GameState.PRE && it.start < soon }.map { it.league }.toSet()
+            val asked = System.currentTimeMillis()
+            val got = espn.day(leagues, LocalDate.now().plusDays(offset.toLong()), quiet = quiet)
+            android.util.Log.i("SportsHub", "day +$offset: ${leagues.size} leagues, ${got?.value?.size} games in ${System.currentTimeMillis() - asked} ms")
             if (got != null) games.value = got
             failed.value = got == null && games.value == null
             autoPane(strip)
             val list = games.value?.value.orEmpty()
-            val heroes = heroes(list)
-            checkLineups(heroes)
             val now = System.currentTimeMillis()
             val nextKickOff = list.filter { it.state == GameState.PRE && it.start > now }.minOfOrNull { it.start }
-            delay(when {
-                got == null -> 60_000L // offline: try again soon
+            val wait = when {
+                got == null || got.stale -> 60_000L // offline, or some league refused: try again soon
                 list.any { it.state == GameState.IN } -> 60_000L
-                heroes.any { it.state == GameState.PRE && now >= it.start - 90 * 60_000 && lineupsOut.value[it.id] != true } -> minOf(5 * 60_000L, nextKickOff?.let { (it - now + 30_000).coerceAtLeast(60_000L) } ?: 5 * 60_000L)
                 nextKickOff != null -> (nextKickOff - now + 30_000).coerceIn(60_000L, 15 * 60_000L)
                 else -> 15 * 60_000L
-            })
+            }
+            // Leagues TheSportsDB's limit left out: as soon as it allows.
+            val limited = espn.limitedUntil - System.currentTimeMillis()
+            delay(if (limited > 0 && leagues.any { it.sdb }) minOf(wait, limited + 500) else wait)
         }
     }
 
@@ -184,8 +230,11 @@ class SportsViewModel(app: Application) : AndroidViewModel(app) {
         val race = g.race
         val golf = g.league.sport == org.imdtv.iptvtv.data.sports.Sport.GOLF
         // Golf: programmes naming golf, the tournament's own first.
-        val names = when { golf -> listOf("golf") + race!!.place; race != null -> listOf("formula 1", "f1", "grand prix"); else -> teamNames(g.home) }
-        fun strength(text: String) = when { golf -> org.imdtv.iptvtv.data.sports.golfMatch(text, race!!); race != null -> org.imdtv.iptvtv.data.sports.raceMatch(text, race); else -> gameMatch(text, g.home, g.away) }
+        val nascar = g.league.sport == org.imdtv.iptvtv.data.sports.Sport.NASCAR
+        val tennis = g.league.sport == org.imdtv.iptvtv.data.sports.Sport.TENNIS
+        val sdb = g.league.sdbWords?.takeIf { race != null }
+        val names = when { sdb != null -> sdb.toSet(); nascar -> listOf("nascar"); tennis -> teamNames(g.home) + "tennis"; golf -> listOf("golf") + race!!.place; race != null -> listOf("formula 1", "f1", "grand prix"); else -> teamNames(g.home) }
+        fun strength(text: String) = when { sdb != null -> org.imdtv.iptvtv.data.sports.sdbMatch(text, g); nascar -> org.imdtv.iptvtv.data.sports.nascarMatch(text, race!!); tennis -> org.imdtv.iptvtv.data.sports.tennisMatch(text, g); golf -> org.imdtv.iptvtv.data.sports.golfMatch(text, race!!); race != null -> org.imdtv.iptvtv.data.sports.raceMatch(text, race); else -> gameMatch(text, g.home, g.away) }
         for (q in names) {
             // From kick-off (not now), so earlier mentions of a common word ("Villa") can't use up the cap before the game.
             searchOrEmpty { c.search.guide(pid, strip, q, at, cap = 300, inDesc = true, startsBy = at + 10 * 60_000) }
@@ -242,22 +291,24 @@ class SportsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** A card held in focus: its score card in the preview at once, then its channel if one shows it now. */
-    suspend fun focusPreview(g: Game, strip: List<String>) {
-        if (pane.value?.game?.id == g.id) return
+    fun focusPreview(g: Game, strip: List<String>) {
         paneManual = true
+        if (pane.value?.game?.id == g.id) return
         pane.value = Pane(g, null, false)
-        val tv = onTv(g, strip)
-        if (pane.value?.game?.id == g.id) pane.value = Pane(g, tv, true)
+        // Not the caller's: moving from the card up to the box must not stop the lookup.
+        viewModelScope.launch { onTv(g, strip).let { if (pane.value?.game?.id == g.id) pane.value = Pane(g, it, true) } }
     }
 
-    /** Favourite team's game: whether ESPN has its lineups yet (checked from 90 min before kick-off). */
+    /** Top card's game: whether ESPN has its lineups yet. */
     val lineupsOut = MutableStateFlow<Map<String, Boolean>>(emptyMap())
 
-    private suspend fun checkLineups(heroes: List<Game>) {
-        val now = System.currentTimeMillis()
-        for (g in heroes.filter { it.race == null && it.state == GameState.PRE && now >= it.start - 90 * 60_000 && lineupsOut.value[it.id] != true }) {
-            val out = runCatching { espn.match(g).value.teams.any { it.starters.isNotEmpty() } }.getOrNull() ?: continue
-            lineupsOut.value = lineupsOut.value + (g.id to out)
+    /** Asks until [g]'s lineups are out or it has kicked off. Runs while its card shows, followed or only browsed. */
+    suspend fun watchLineups(g: Game) {
+        while (lineupsOut.value[g.id] != true) {
+            delay(nextLineupCheck(g, System.currentTimeMillis()) ?: return)
+            val m = runCatching { espn.match(g) }.getOrNull()
+            if (m?.value?.teams?.any { it.starters.isNotEmpty() } == true) lineupsOut.value = lineupsOut.value + (g.id to true)
+            else delay(2 * 60_000L)
         }
     }
 
@@ -268,9 +319,9 @@ class SportsViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun pollMatch(g: Game) {
         match.value = null; matchFailed.value = false
         while (true) {
-            // F1, golf and UFC have no summary: the session, tournament or fight comes back with its day.
+            // F1, golf, tennis, UFC and TheSportsDB have no summary: the session, tournament, match or fight comes back with its day.
             val m = runCatching {
-                if (g.race == null && g.league.sport != org.imdtv.iptvtv.data.sports.Sport.MMA) espn.match(g)
+                if (g.race == null && g.league.sport != org.imdtv.iptvtv.data.sports.Sport.MMA && g.league.sport != org.imdtv.iptvtv.data.sports.Sport.TENNIS && !g.league.sdb) espn.match(g)
                 else espn.day(listOf(g.league), java.time.Instant.ofEpochMilli(g.start).atZone(java.time.ZoneId.systemDefault()).toLocalDate())
                     ?.let { f -> f.value.find { it.id == g.id }?.let { Fetched(org.imdtv.iptvtv.data.sports.Match(it, emptyList(), emptyList(), null), f.updatedAt, f.stale) } }
             }.getOrNull()
@@ -279,6 +330,7 @@ class SportsViewModel(app: Application) : AndroidViewModel(app) {
             val shown = m?.value?.game ?: g
             delay(when {
                 shown.state == GameState.IN -> 60_000L
+                shown.state == GameState.PRE && m?.value?.teams?.any { it.starters.isNotEmpty() } != true && nextLineupCheck(shown, System.currentTimeMillis()) == LINEUP_SETTLE -> 2 * 60_000L
                 shown.state == GameState.PRE -> (shown.start - System.currentTimeMillis() + 30_000).coerceIn(60_000L, 15 * 60_000L) // wake at kick-off
                 else -> 15 * 60_000L
             })

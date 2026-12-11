@@ -31,6 +31,14 @@ data class SyncResult(
     fun summary() = "$categories categories, $channels channels, $movies movies, $series series, $newlyHidden hidden, $skipped skipped."
 }
 
+/** Where a sync is, for the loading screen; only what the importer knows ([total] null = not known yet). */
+sealed interface SyncStage {
+    data object Connecting : SyncStage
+    data class Loading(val kind: Kind, val done: Int? = null, val total: Int? = null) : SyncStage
+    /** [items] null: this playlist doesn't load that kind. */
+    data class Loaded(val kind: Kind, val items: Int?) : SyncStage
+}
+
 /**
  * Writes a source's catalogue into Room (spec §4.2/§4.3): upsert by (providerId, remoteId), keep user
  * fields, delete what disappeared (with its favourites/progress), hide new categories matching a hide rule.
@@ -60,31 +68,37 @@ class CatalogueSync(
      */
     /** [since] (epoch ms): media servers fetch only what changed since then, per library, when nothing was removed there. */
     suspend fun sync(providerId: Long, source: PlaylistSource, loads: suspend (Kind) -> Boolean = { true }, onProgress: (String) -> Unit = {},
-                     onKind: (Kind) -> Unit = {}, since: Long? = null): SyncResult {
-        suspend fun kind(k: Kind, fetch: suspend () -> KindResult): KindResult {
+                     onKind: (Kind) -> Unit = {}, since: Long? = null, onStage: (SyncStage) -> Unit = {}): SyncResult {
+        // The first answer from the provider (its categories; an M3U's whole file) is the connection.
+        var connected = false
+        onStage(SyncStage.Connecting)
+        suspend fun kind(k: Kind, categories: suspend () -> List<Category>, fetch: suspend (List<Category>) -> KindResult): KindResult {
             onKind(k)
-            if (!loads(k)) { clear(providerId, k); return KindResult(0, 0, 0) }
-            return fetch()
+            if (!loads(k)) { clear(providerId, k); onStage(SyncStage.Loaded(k, null)); return KindResult(0, 0, 0) }
+            if (connected) onStage(SyncStage.Loading(k))
+            val cats = categories()
+            if (!connected) { connected = true; onStage(SyncStage.Loading(k)) }
+            return fetch(cats).also { onStage(SyncStage.Loaded(k, it.items)) }
         }
         // English like the rest of the sync steps; counts tick per page / write chunk so a long sync visibly moves.
         fun n(i: Int) = "%,d".format(i)
-        fun step(what: String, done: Int, total: Int?, savedSoFar: String) =
+        fun step(k: Kind, what: String, done: Int, total: Int?, savedSoFar: String) {
+            onStage(SyncStage.Loading(k, done, total))
             onProgress("$what… ${n(done)}" + (total?.let { " of ${n(it)}" } ?: "") + (if (savedSoFar.isEmpty()) "" else " · $savedSoFar saved"))
+        }
         onProgress("Downloading channels…")
-        val live = kind(Kind.LIVE) { syncLive(providerId, source.liveCategories(), source.liveChannels()) { d, t -> step("Saving channels", d, t, "") } }
+        val live = kind(Kind.LIVE, source::liveCategories) { cats -> syncLive(providerId, cats, source.liveChannels()) { d, t -> step(Kind.LIVE, "Saving channels", d, t, "") } }
         val liveSaved = if (live.items > 0) "${n(live.items)} channels" else ""
         onProgress("Downloading movies…" + if (liveSaved.isEmpty()) "" else " · $liveSaved saved")
-        val vod = kind(Kind.MOVIE) {
-            val cats = source.vodCategories()
-            val lib = byLibrary(cats, { db.movieDao().byCategory(providerId) }, since, { it.remoteId }, { d, t -> step("Downloading movies", d, t, liveSaved) }) { c, s, f -> source.moviesIn(c, s, f) }
-            syncMovies(providerId, cats, lib?.items ?: source.movies(), lib?.keep.orEmpty()) { d, t -> step("Saving movies", d, t, liveSaved) }
+        val vod = kind(Kind.MOVIE, source::vodCategories) { cats ->
+            val lib = byLibrary(cats, { db.movieDao().byCategory(providerId) }, since, { it.remoteId }, { d, t -> step(Kind.MOVIE, "Downloading movies", d, t, liveSaved) }) { c, s, f -> source.moviesIn(c, s, f) }
+            syncMovies(providerId, cats, lib?.items ?: source.movies(), lib?.keep.orEmpty()) { d, t -> step(Kind.MOVIE, "Saving movies", d, t, liveSaved) }
         }
         val vodSaved = listOf(liveSaved, if (vod.items > 0) "${n(vod.items)} movies" else "").filter { it.isNotEmpty() }.joinToString(", ")
         onProgress("Downloading series…" + if (vodSaved.isEmpty()) "" else " · $vodSaved saved")
-        val ser = kind(Kind.SERIES) {
-            val cats = source.seriesCategories()
-            val lib = byLibrary(cats, { db.seriesDao().byCategory(providerId) }, since, { it.remoteId }, { d, t -> step("Downloading series", d, t, vodSaved) }) { c, s, f -> source.seriesIn(c, s, f) }
-            syncSeries(providerId, cats, lib?.items ?: source.series(), lib?.keep.orEmpty()) { d, t -> step("Saving series", d, t, vodSaved) }
+        val ser = kind(Kind.SERIES, source::seriesCategories) { cats ->
+            val lib = byLibrary(cats, { db.seriesDao().byCategory(providerId) }, since, { it.remoteId }, { d, t -> step(Kind.SERIES, "Downloading series", d, t, vodSaved) }) { c, s, f -> source.seriesIn(c, s, f) }
+            syncSeries(providerId, cats, lib?.items ?: source.series(), lib?.keep.orEmpty()) { d, t -> step(Kind.SERIES, "Saving series", d, t, vodSaved) }
         }
         Kind.entries.forEach { if (!loads(it)) clear(providerId, it) } // switched off mid-sync; cheap when already empty
         return SyncResult(

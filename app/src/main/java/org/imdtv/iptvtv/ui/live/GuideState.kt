@@ -58,7 +58,7 @@ class GuideState internal constructor(
 
     fun onOk(ch: ChannelEntity, onFullScreen: (ChannelEntity) -> Unit) {
         if (!previews) { onFullScreen(ch); return }
-        when (okAction(vm.settings.value.autoplayOnScroll, vm.previewingId.value, ch.id)) {
+        when (vm.settings.value.let { okAction(it.autoplayOnScroll, vm.previewingId.value, ch.id, it.okFullScreen) }) {
             OkAction.PREVIEW -> { vm.preview(ch); previewing = true }
             OkAction.FULL_SCREEN -> onFullScreen(ch)
         }

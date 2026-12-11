@@ -12,7 +12,6 @@
     <string name="sports_favourites_title">Jouw teams en competities</string>
     <string name="sports_no_favourites">Geen wedstrijden van jouw teams of competities op deze dag. Kies ze bij Favoriete teams en Favoriete competities.</string>
     <string name="sports_no_games">Geen wedstrijden op deze dag.</string>
-    <string name="sports_no_other_games">Geen andere wedstrijden op deze dag.</string>
     <string name="sports_stats">Statistieken / Alle streams</string>
     <string name="sports_preview">Voorbeschouwing</string>
     <string name="sports_updated">Bijgewerkt %1$s</string>
@@ -42,6 +41,12 @@
     <string name="sports_sport_cricket">Cricket</string>
     <string name="sports_show_tab">SportsHub tonen</string>
     <string name="sports_show_tab_expl">Het SportsHub-tabblad in het bovenmenu. Uitslagen worden alleen opgehaald terwijl het open is.</string>
+    <string name="sports_spoiler_free">Spoilervrij</string>
+    <string name="sports_spoiler_free_expl">Verberg scores, uitslagen, wedstrijdmomenten en recente vorm</string>
+    <string name="sports_reminders">Wedstrijdherinneringen</string>
+    <string name="sports_reminders_expl">Een melding 5 minuten voordat een gevolgd team speelt, met Kijken als de gids het uitzendt. Scores worden dan opgehaald zolang de app open is</string>
+    <string name="sports_reminder_body">%1$s begint om %2$s</string>
+    <string name="sports_reminder_match">Wedstrijddetails</string>
     <string name="sports_preview_fade">Voorbeeld laten vervagen</string>
     <string name="sports_preview_fade_expl">Laat het voorbeeld vervagen in de achtergrond, zoals de tv-gids. Uit: een kader.</string>
     <string name="sports_sports_title">Sporten</string>
@@ -82,4 +87,17 @@
     <string name="sports_col_ga">DT</string>
     <string name="sports_last5">Laatste 5</string>
     <string name="sports_region_asia">Azië</string>
+    <string name="sports_all">Alle sporten</string>
+    <string name="sports_sport_motorsport">Motorsport</string>
+    <string name="sports_sport_boxing">Boksen</string>
+    <string name="sports_sport_darts">Darts</string>
+    <string name="sports_sport_handball">Handbal</string>
+    <string name="sports_sport_gaelic">Gaelic games</string>
+    <string name="sports_sport_wrestling">Worstelen</string>
+    <string name="sports_sport_lacrosse">Lacrosse</string>
+    <string name="sports_sport_baseball">Honkbal</string>
+    <string name="sports_sport_rugby_league">Rugby league</string>
+    <string name="sports_sport_aussie_rules">Australian football</string>
+    <string name="sports_sport_tennis">Tennis</string>
+    <string name="sports_no_team_list">Deze sport heeft geen teams om te volgen.</string>
 </resources>

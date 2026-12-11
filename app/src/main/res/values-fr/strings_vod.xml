@@ -133,6 +133,11 @@
     <!-- Enregistrement : liste -->
     <string name="vod_rec_status_scheduled">Programmé</string>
     <string name="vod_rec_status_recording">Enregistrement · se termine %1$s</string>
+    <string name="vod_rec_status_saving">Sauvegarde depuis le replay · %1$s</string>
+    <string name="vod_rec_resume_q">Le téléchargement de %1$s a été interrompu. Reprendre ?</string>
+    <string name="vod_rec_resume">Reprendre le téléchargement</string>
+    <string name="vod_rec_not_now">Pas maintenant</string>
+    <string name="vod_rec_reason_cant_resume">Arrêté — le fournisseur ne peut pas reprendre ce téléchargement</string>
     <string name="vod_rec_status_stopped">Arrêté</string>
     <string name="vod_rec_status_failed">Échec</string>
     <string name="vod_rec_reason_app_closed">Arrêté — l\'application a été fermée</string>
@@ -214,4 +219,7 @@
     <string name="vod_search_no_programmes">Aucun programme trouvé</string>
     <string name="vod_search_on_now">En ce moment</string>
     <string name="vod_stremio_no_stream">Aucun flux lisible : les modules complémentaires de ce titre n\'offrent que des torrents, ou rien</string>
+    <string name="vod_external_none">Aucune application de cet appareil ne peut lire ce contenu</string>
+    <string name="vod_skip_intro">Passer l’intro</string>
+    <string name="vod_next_episode">Épisode suivant</string>
 </resources>

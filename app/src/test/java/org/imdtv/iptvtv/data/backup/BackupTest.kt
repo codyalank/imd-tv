@@ -209,7 +209,7 @@ class BackupTest {
         assertFalse(json, "alice-user" in json)
         assertFalse(json, "s3cret-pw" in json)
         val pl = a.backup.create().playlists.single()
-        assertTrue(org.imdtv.iptvtv.ui.settings.needsLogin(pl))
+        assertTrue(org.imdtv.iptvtv.data.backup.needsLogin(pl))
         val b = env()
         b.backup.restorePlaylist(pl, "alice-user", "s3cret-pw") {}
         assertEquals(m3u, b.db.providerDao().all().single().url)
@@ -245,9 +245,9 @@ class BackupTest {
     }
 
     @Test fun guideSettingsSurviveBackup() {
-        val s = org.imdtv.iptvtv.data.settings.AppSettings(guideRows = 7, multiLineGuide = true)
+        val s = org.imdtv.iptvtv.data.settings.AppSettings(guideRows = 7, multiLineGuide = true, logoCountries = setOf("spain"))
         val back = decodeBackup(encodeBackup(Backup(playlists = emptyList(), settings = BSettings.of(s)))).settings.toAppSettings(null)
-        assertEquals(7, back.guideRows); assertTrue(back.multiLineGuide)
+        assertEquals(7, back.guideRows); assertTrue(back.multiLineGuide); assertEquals(setOf("spain"), back.logoCountries)
     }
 
     @Test fun guideOrderWithoutUserSourcesSurvivesBackup() {
@@ -369,6 +369,38 @@ class BackupTest {
         val q = b.db.providerDao().all().single()
         assertEquals("alice-user" to "s3cret-pw", q.username to q.password)
         assertTrue(q.lastSync != null)
+    }
+
+    /** A fresh box: the switched-off playlist comes first in the backup, but isn't the one in use afterwards. */
+    @Test fun restoreReportsStagesAndNeverEndsOnASwitchedOffPlaylist() = runTest {
+        val a = env()
+        a.customise()
+        val main = a.backup.create().playlists.single()
+        val off = main.copy(name = "Off", url = "http://off", enabled = false)
+        val broken = main.copy(name = "Broken", url = "http://localhost")
+        val b = env()
+        val prefs = androidx.datastore.preferences.core.PreferenceDataStoreFactory.create(scope = backgroundScope) { java.io.File(tmp.newFolder(), "r.preferences_pb") }
+        val providers = ProviderRepository(b.db, CatalogueSync(b.db), { p -> if (p.url == "http://localhost") throw java.io.IOException("refused") else catalogue }, prefs)
+        val names = mutableListOf<String>(); val stages = mutableListOf<org.imdtv.iptvtv.data.repo.SyncStage>()
+        val login = "u" to "p"
+        val r = BackupRepository(b.db, b.settings, providers).restore(a.backup.create().copy(playlists = listOf(off, main, broken, main.copy(name = "Left out", url = "http://left"))),
+            mapOf(0 to login, 1 to login, 2 to login), { false }, { it.message.orEmpty() }, { names += it.name }, { stages += it })
+        assertEquals(listOf("Off", "Main", "Broken"), names)
+        assertEquals(listOf("Broken (refused)"), r.failed)
+        assertEquals("Main", b.db.providerDao().get(providers.activeProviderId.first()!!)!!.name)
+        assertTrue(stages.any { it is org.imdtv.iptvtv.data.repo.SyncStage.Loaded })
+        assertEquals(ThemeId.LIQUID_GLASS, b.settings.settings.first().theme)
+    }
+
+    @Test fun countryCountsAreLiveChannelsPerCountry() = runTest {
+        val a = env()
+        val p = a.customise()
+        val rows = a.db.categoryDao().countryCounts(p)
+        assertEquals(a.db.channelDao().byProvider(p).count { it.categoryId != null }, rows.sumOf { it.channels })
+        assertEquals(a.db.categoryDao().observeAllKinds(p).first().map { it.country }.toSet(), rows.map { it.country }.toSet())
+        a.db.categoryDao().setHiddenForNoCountry(p, true)
+        rows.mapNotNull { it.country }.takeIf { it.isNotEmpty() }?.let { a.db.categoryDao().setHiddenForCountries(p, it, true) }
+        assertTrue(a.db.categoryDao().countryCounts(p).all { it.hidden })
     }
 
     @Test fun mirrorSkipsAPlaylistThatCantDownload() = runTest {

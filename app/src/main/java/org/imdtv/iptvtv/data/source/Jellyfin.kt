@@ -43,6 +43,10 @@ import org.imdtv.iptvtv.data.security.PASS_TOKEN
     @SerialName("LocationType") val location: String? = null,
     @SerialName("Type") val type: String = "", @SerialName("SeriesId") val seriesId: String? = null, @SerialName("UserData") val userData: JfUserData? = null,
 )
+@Serializable data class JfChapter(@SerialName("StartPositionTicks") val start: Long = 0, @SerialName("MarkerType") val marker: String? = null)
+@Serializable data class JfChapters(@SerialName("Chapters") val chapters: List<JfChapter> = emptyList())
+@Serializable data class JfSegment(@SerialName("Type") val type: String = "", @SerialName("StartTicks") val start: Long = 0, @SerialName("EndTicks") val end: Long = 0)
+@Serializable data class JfSegments(@SerialName("Items") val items: List<JfSegment> = emptyList())
 @Serializable data class JfUserData(@SerialName("PlaybackPositionTicks") val positionTicks: Long = 0, @SerialName("LastPlayedDate") val lastPlayed: String? = null)
 @Serializable data class JfItems(@SerialName("Items") val items: List<JfItem> = emptyList(), @SerialName("TotalRecordCount") val total: Int? = null)
 
@@ -197,6 +201,15 @@ class JellyfinSource(
         }.build()
         withContext(Dispatchers.IO) { http.newCall(r).execute().use { if (!it.isSuccessful) throw JellyfinException(it.code, r.url.encodedPath, emby) } }
     }
+
+    /** Jellyfin 10.10+: media segments; Emby: the IntroStart / IntroEnd chapters. */
+    override suspend fun intro(id: String): LongRange? = if (emby) {
+        val ch = get(url("/Users/$userId/Items/$id", "Fields" to "Chapters"), JfChapters.serializer()).chapters
+        val start = ch.find { it.marker == "IntroStart" }?.start
+        val end = ch.find { it.marker == "IntroEnd" }?.start
+        if (start != null && end != null && end > start) start / 10_000..end / 10_000 else null
+    } else get(url("/MediaSegments/$id", "includeSegmentTypes" to "Intro"), JfSegments.serializer()).items
+        .firstOrNull { it.type == "Intro" && it.end > it.start }?.let { it.start / 10_000..it.end / 10_000 }
 
     override suspend fun movieDetail(id: String): MovieDetail {
         val m = get(url("/Users/$userId/Items/$id"), JfItem.serializer())

@@ -62,6 +62,9 @@ import org.imdtv.iptvtv.data.sports.Sport
 import org.imdtv.iptvtv.data.sports.StatLine
 import org.imdtv.iptvtv.data.sports.TeamSheet
 import org.imdtv.iptvtv.data.sports.lineup
+import org.imdtv.iptvtv.data.sports.overs
+import org.imdtv.iptvtv.data.sports.shortScore
+import org.imdtv.iptvtv.data.sports.spoilerFree
 import org.imdtv.iptvtv.ui.FocusBox
 import org.imdtv.iptvtv.ui.Spinner
 import org.imdtv.iptvtv.ui.clockTime
@@ -74,13 +77,14 @@ import org.imdtv.iptvtv.ui.theme.LocalTheme
 fun MatchScreen(vm: SportsViewModel, live: LiveViewModel, game: Game, onFull: (ChannelEntity) -> Unit) {
     val colors = LocalTheme.current.colors
     LaunchedEffect(game.id) { vm.pollMatch(game) }
-    val fetched by vm.match.collectAsState()
+    val spoilerFree = vm.settings.collectAsState().value.spoilerFree
+    val fetched = vm.match.collectAsState().value.let { f -> if (spoilerFree && f != null) f.copy(value = f.value.spoilerFree()) else f }
     val failed by vm.matchFailed.collectAsState()
     val strip by live.strip.collectAsState()
     val watch by produceState(emptyList<OnTv>(), game.id) { value = vm.whereToWatch(game, strip) }
     val firstWatch = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
     val m = fetched?.value
-    val g = m?.game ?: game
+    val g = m?.game ?: if (spoilerFree) game.spoilerFree() else game
     Box(Modifier.sportsBackground()) {
         when {
             m == null && !failed -> Spinner(Modifier.align(Alignment.Center), 24.dp, colors.muted)
@@ -143,7 +147,7 @@ private fun TeamsPanel(g: Game, teams: List<TeamSheet>, staleSince: Long?, modif
             Badge(g.leagueLogo, 44.dp)
             Spacer(Modifier.weight(1f))
             Column(horizontalAlignment = Alignment.End) {
-                Text(if (g.state == GameState.PRE) dayDate(g.start) + " " + clockTime(g.start) else g.detail, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                Text(if (g.state == GameState.PRE) (if (g.timed) dayDate(g.start) + " " else "") + startTime(g) else g.detail, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                     color = if (g.state == GameState.IN) colors.accent else colors.muted)
                 staleSince?.let { Text(stringResource(R.string.sports_updated, clockTime(it)), fontSize = 10.sp, color = colors.muted) }
             }
@@ -152,12 +156,19 @@ private fun TeamsPanel(g: Game, teams: List<TeamSheet>, staleSince: Long?, modif
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Badge(t.side.logo, 32.dp)
-                    Text(t.side.name, fontSize = 15.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 8.dp).weight(1f))
-                    if (g.state != GameState.PRE) Text((if (t.side.id == g.away.id) g.away.score else g.home.score).orEmpty(), fontSize = 22.sp, fontWeight = FontWeight.Bold,
-                        color = Color.White, modifier = Modifier.padding(start = 6.dp))
+                    val side = if (t.side.id == g.away.id) g.away else g.home
+                    val below = '&' in side.shortScore // two innings ("356 & 307/5d") leave no room beside the name (#70)
+                    @Composable fun Score(align: Alignment.Horizontal, m: Modifier) = Column(m, horizontalAlignment = align) {
+                        Text(side.shortScore, fontSize = if (below) 18.sp else 22.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+                        if (side.overs.isNotEmpty()) Text(side.overs, fontSize = 10.sp, color = colors.muted, maxLines = 1)
+                    }
+                    Column(Modifier.padding(start = 8.dp).weight(1f)) {
+                        Text(t.side.name, fontSize = 15.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (below) Score(Alignment.Start, Modifier)
+                    }
+                    if (g.state != GameState.PRE && !below) Score(Alignment.End, Modifier.padding(start = 6.dp))
                 }
-                Text(stringResource(R.string.sports_recent_form), fontSize = 11.sp, color = colors.muted, modifier = Modifier.padding(top = 6.dp, bottom = 3.dp))
+                if (t.form.isNotEmpty()) Text(stringResource(R.string.sports_recent_form), fontSize = 11.sp, color = colors.muted, modifier = Modifier.padding(top = 6.dp, bottom = 3.dp))
                 t.form.take(5).forEach { f ->
                     Row(Modifier.padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(f.result, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -173,6 +184,7 @@ private fun TeamsPanel(g: Game, teams: List<TeamSheet>, staleSince: Long?, modif
 @Composable
 private fun TeamCard(t: TeamSheet, g: Game, stats: List<StatLine>, home: Boolean, modifier: Modifier, kit: Color?, side: androidx.compose.ui.unit.Dp) {
     val colors = LocalTheme.current.colors
+    val soon = if (System.currentTimeMillis() < lineupsAt(g)) R.string.sports_lineup_soon else R.string.sports_lineups_due
     Row(modifier.fillMaxWidth().panel().padding(12.dp)) {
         // Middle: the lineup on a pitch (football), else the stats.
         Box(Modifier.padding(end = 12.dp).weight(1f).fillMaxHeight()) {
@@ -180,9 +192,9 @@ private fun TeamCard(t: TeamSheet, g: Game, stats: List<StatLine>, home: Boolean
                 g.league.sport == Sport.FOOTBALL && t.starters.isNotEmpty() -> Pitch(lineup(t.formation, t.starters), t.formation, kit)
                 stats.isNotEmpty() -> Column(Modifier.fillMaxSize()) {
                     Box(Modifier.weight(1f)) { StatBars(stats, home) }
-                    if (g.league.sport == Sport.FOOTBALL) Text(stringResource(R.string.sports_lineup_soon), fontSize = 11.sp, color = colors.muted)
+                    if (g.league.sport == Sport.FOOTBALL && g.state == GameState.PRE) Text(stringResource(soon), fontSize = 11.sp, color = colors.muted)
                 }
-                else -> Text(stringResource(if (g.league.sport == Sport.FOOTBALL) R.string.sports_lineup_soon else R.string.sports_no_stats), fontSize = 12.sp,
+                else -> Text(stringResource(if (g.league.sport == Sport.FOOTBALL && g.state == GameState.PRE) soon else R.string.sports_no_stats), fontSize = 12.sp,
                     color = colors.muted, modifier = Modifier.align(Alignment.Center))
             }
         }

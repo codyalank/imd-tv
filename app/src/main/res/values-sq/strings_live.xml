@@ -42,6 +42,8 @@
     <string name="live_menu_keep_it">Mbaje</string>
     <string name="live_menu_move">Zhvendos</string>
     <string name="live_menu_sort_by">Rendit sipas…</string>
+    <string name="live_menu_copy_to">Kopjo kanalet te</string>
+    <string name="live_menu_copy_to_title">Kopjo %1$s te</string>
     <string name="live_menu_sort_playlist">Lista</string>
     <string name="live_menu_sort_az_switch">A–Zh</string>
     <string name="live_menu_sort_manual">Manual</string>
@@ -56,6 +58,7 @@
     <string name="live_menu_no_past">Nuk ka emisione të kaluara në program</string>
     <string name="live_menu_pick_day">Zgjidhni një ditë · %1$s</string>
     <string name="live_menu_record">Regjistro</string>
+    <string name="live_menu_name_guide">Emri i kanalit si udhëzues</string>
     <string name="live_menu_record_later">Regjistro një emision të mëvonshëm</string>
     <string name="live_menu_record_now">Regjistro tani</string>
     <string name="live_menu_remind">Më kujto</string>
@@ -146,4 +149,16 @@
     <string name="crash_title">IMD TV ndaloi gjatë nisjes. Kopjo detajet më poshtë në një issue në GitHub.</string>
     <string name="crash_copy">Kopjo</string>
     <string name="crash_open_anyway">Hape gjithsesi</string>
+    <string name="live_picker_now">Tani: %1$s</string>
+    <string name="multi_layout_pip">Paraqitja: figurë në figurë</string>
+    <string name="multi_layout_grid">Paraqitja: pllaka</string>
+    <string name="multi_make_main">Bëje pamjen kryesore</string>
+    <string name="live_paused">Në pauzë</string>
+    <string name="live_shift_pause">Pauzë</string>
+    <string name="live_shift_play">Luaj</string>
+    <string name="live_shift_back">Kthe prapa</string>
+    <string name="live_shift_forward">Përpara shpejt</string>
+    <string name="live_no_channels">Kjo listë nuk ka kanale të drejtpërdrejta. Kontrolloje te Cilësimet › Listat.</string>
+    <string name="live_guide_waiting">"  Përditësimi i udhëzuesit pret një lidhje interneti"</string>
+    <string name="live_guide_retry">"  Përditësimi i udhëzuesit dështoi; provohet sërish në %1$s"</string>
 </resources>

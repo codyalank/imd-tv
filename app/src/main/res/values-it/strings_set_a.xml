@@ -150,6 +150,8 @@
     <string name="set_a_epg_sources_playlist_expl">Aggiungi, rinomina, sfasa o rimuovi le fonti della guida di questa playlist</string>
     <string name="set_a_borrow_guide">Prendi la guida da canali simili</string>
     <string name="set_a_borrow_guide_expl">Un canale senza guida usa quella di un canale con lo stesso nome, ad es. Sport HEVC usa Sport</string>
+    <string name="set_a_name_guide">Canali evento: nome come guida</string>
+    <string name="set_a_name_guide_expl">I canali senza guida il cui nome è un evento («ESPN+ 07: Duke vs UNC 7:00 PM») mostrano il nome come programma. Per qualsiasi canale: tieni premuto OK › Opzioni guida</string>
     <string name="set_a_clear_guide">Cancella dati della guida</string>
     <string name="set_a_clear_guide_confirm">Premi di nuovo OK: la guida resta vuota fino al prossimo aggiornamento</string>
     <string name="set_a_clear_guide_expl">Rimuovi i programmi scaricati e i collegamenti automatici ai canali</string>
@@ -322,4 +324,19 @@
     <string name="set_a_deleting">Eliminazione…</string>
     <string name="set_a_mark_playing">Segna il canale in riproduzione</string>
     <string name="set_a_mark_playing_expl">Un ▶ prima del nome del canale in riproduzione, per ritrovarlo dopo aver scorso la guida</string>
+    <string name="set_a_playlist_guide">Nome della playlist nella guida</string>
+    <string name="set_a_playlist_guide_expl">Mostra accanto all’orologio da quale playlist viene la guida</string>
+    <string name="set_a_rail_docked">Categorie sempre a sinistra</string>
+    <string name="set_a_rail_docked_expl">Mostra sempre l\'elenco delle categorie accanto alla guida; Sinistra dalla prima colonna ci entra</string>
+    <string name="set_a_playlist_player">Nome della playlist nel lettore</string>
+    <string name="set_a_playlist_player_expl">Mostra sopra il nome del canale da quale playlist viene il canale in riproduzione</string>
+    <string name="set_a_account">Account</string>
+    <string name="set_a_account_unavailable">Il provider non ha risposto. OK per riprovare.</string>
+    <string name="set_a_account_expires">Scade il %1$s</string>
+    <string name="set_a_account_no_expiry">Nessuna scadenza</string>
+    <string name="set_a_account_connections">%1$d connessioni in uso su %2$d</string>
+    <string name="set_a_time_offset_all">Scostamento orario: tutte le guide</string>
+    <string name="set_a_time_offset_all_expl">Imposta lo stesso scostamento per tutte le guide sotto. Un canale con il proprio scostamento lo mantiene</string>
+    <string name="set_a_logo_size">Dimensione logo canale</string>
+    <string name="set_a_logo_size_expl">Logo nell\'intestazione della guida e nelle info a schermo intero. Un\'intestazione media mostra ogni dimensione un po\' più piccola; una piccola resta a Media</string>
 </resources>

@@ -121,6 +121,17 @@ class ProviderRepositoryTest {
     }
 
     @Test
+    fun deletingTheOneInUseSkipsSwitchedOffPlaylists() = runTest {
+        val repo = repo()
+        val a = repo.add(provider("a", "http://e/a.xml"))
+        repo.add(provider("b", "http://e/b.xml").copy(enabled = false))
+        val c = repo.add(provider("c", "http://e/c.xml"))
+        repo.setActive(a)
+        repo.remove(a)
+        assertEquals(c, repo.activeProviderId.first())
+    }
+
+    @Test
     fun deletingLastProviderClearsActive() = runTest {
         val repo = repo()
         val a = repo.add(provider("a", "http://e/a.xml"))

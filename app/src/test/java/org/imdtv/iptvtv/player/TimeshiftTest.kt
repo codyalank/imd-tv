@@ -1,0 +1,117 @@
+package org.imdtv.iptvtv.player
+
+import android.net.Uri
+import androidx.media3.common.C
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSourceException
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.TransferListener
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.io.IOException
+import java.util.concurrent.LinkedBlockingQueue
+
+@RunWith(RobolectricTestRunner::class)
+class TimeshiftTest {
+    @get:Rule val tmp = TemporaryFolder()
+    private var now = 1_000_000L
+
+    /** A live stream handed over piece by piece; an empty piece ends it. */
+    private class Feed : DataSource {
+        val pieces = LinkedBlockingQueue<ByteArray>()
+        override fun addTransferListener(t: TransferListener) = Unit
+        override fun open(s: DataSpec) = C.LENGTH_UNSET.toLong()
+        override fun read(b: ByteArray, off: Int, len: Int): Int = try {
+            pieces.take().let { if (it.isEmpty()) C.RESULT_END_OF_INPUT else { it.copyInto(b, off); it.size } }
+        } catch (e: InterruptedException) { throw IOException(e) }
+        override fun getUri(): Uri? = null
+        override fun close() = Unit
+    }
+
+    private val spec = DataSpec(Uri.parse("http://x/1.ts"))
+    private fun shift(feed: Feed, maxMs: Long = 60_000, maxBytes: Long = 1_000) =
+        Timeshift(tmp.root.resolve("a"), feed, spec, maxMs, maxBytes, segmentBytes = 100, clock = { now }).start()
+
+    private fun source(t: Timeshift, from: Long) = TimeshiftDataSource(t, from).also { it.open(spec) }
+    private fun TimeshiftDataSource.take(n: Int) = ByteArray(n).also { b -> var got = 0; while (got < n) got += read(b, got, n - got) }
+    private fun bytes(from: Int, n: Int) = ByteArray(n) { (from + it).toByte() }
+
+    /** Waits until the pump has taken what was fed. */
+    private fun Timeshift.until(end: Int) { source(this, end - 1L).take(1) }
+
+    @Test fun readsAcrossFilesAndAgainFromAnEarlierTime() {
+        val feed = Feed(); val t = shift(feed)
+        feed.pieces += bytes(0, 150); t.until(150)
+        now += 10_000
+        feed.pieces += bytes(150, 150); t.until(300)
+        assertArrayEquals(bytes(0, 300), source(t, 0).take(300))
+        val (offset, time) = t.at(now - 1)!!
+        assertEquals(0L to 1_000_000L, offset to time)
+        assertEquals(150L, t.at(now)!!.first)
+        assertArrayEquals(bytes(150, 100), source(t, 150).take(100))
+        t.close()
+    }
+
+    @Test fun theOldestFileGoesOnceTheRestCoversTheLimit() {
+        val feed = Feed(); val t = shift(feed, maxMs = 20_000)
+        repeat(5) { i -> feed.pieces += bytes(i * 100, 100); t.until(i * 100 + 100); now += 10_000 }
+        assertTrue(t.oldest!! > 1_000_000L)
+        assertThrows(DataSourceException::class.java) { source(t, 0).take(1) }
+        assertFalse(tmp.root.resolve("a/0.ts").exists())
+        assertArrayEquals(bytes(400, 100), source(t, 400).take(100))
+        t.close()
+    }
+
+    @Test fun theSizeLimitDropsFilesToo() {
+        val feed = Feed(); val t = shift(feed, maxBytes = 250)
+        repeat(6) { i -> feed.pieces += bytes(i * 100, 100); t.until(i * 100 + 100); now += 1_000 }
+        assertTrue(tmp.root.resolve("a").listFiles()!!.size <= 4)
+        t.close()
+    }
+
+    @Test fun anEndedStreamPlaysOutThenFailsAndCloseRemovesTheFiles() {
+        val feed = Feed(); val t = shift(feed)
+        feed.pieces += bytes(0, 50); feed.pieces += ByteArray(0)
+        val s = source(t, 0)
+        assertArrayEquals(bytes(0, 50), s.take(50))
+        assertThrows(DataSourceException::class.java) { s.take(1) }
+        t.close()
+        for (i in 0..50) if (tmp.root.resolve("a").exists()) Thread.sleep(100)
+        assertFalse(tmp.root.resolve("a").exists())
+    }
+
+    @Test fun aStreamThatNeverStartsThrowsItsOwnError() {
+        val feed = Feed(); val t = shift(feed)
+        feed.pieces += ByteArray(0)
+        assertEquals("live stream ended", assertThrows(IOException::class.java) { source(t, 0) }.message)
+        t.close()
+    }
+
+    @Test fun room() {
+        assertEquals(321L shl 20, shiftRoom(642L shl 20))
+        assertEquals(0L, shiftRoom(370L shl 20))
+        assertEquals(4L shl 30, shiftRoom(8L shl 30))
+    }
+
+    @Test fun labels() {
+        assertEquals("-2:35", org.imdtv.iptvtv.ui.shiftLabel(155_000))
+        assertEquals("-1:02:05", org.imdtv.iptvtv.ui.shiftLabel(3_725_000))
+    }
+
+    @Test fun badgeHidesWhenPlayingBehindLive() {
+        fun shown(p: Boolean, b: Long, s: Boolean, r: Boolean) = org.imdtv.iptvtv.ui.shiftBadgeShown(p, b, s, r)
+        assertEquals(true, shown(true, 0, false, false))       // paused
+        assertEquals(true, shown(false, 0, true, false))       // scanning
+        assertEquals(true, shown(false, 32_000, false, true))  // just after a key or the overlay
+        assertEquals(false, shown(false, 32_000, false, false)) // playing behind live, left alone (#79)
+        assertEquals(false, shown(false, 5_000, false, true))  // at live
+    }
+}

@@ -48,6 +48,7 @@ class JellyfinSourceTest {
                 if (request.getHeader("Authorization") != "$auth, Token=\"tok\"") return MockResponse().setResponseCode(401)
                 if (request.method != "GET") { writes += "${request.method} ${u.encodedPath} ${request.body.readUtf8()}".trim(); return MockResponse().setResponseCode(204) }
                 return MockResponse().setBody(when (u.encodedPath) {
+                    "/jf/MediaSegments/e1" -> """{"Items":[{"Type":"Intro","StartTicks":50000000,"EndTicks":650000000}],"TotalRecordCount":1}"""
                     "/jf/Users/uid/Views" -> views
                     // As the demo answered: an in-progress movie and episode, and a played one with no position.
                     "/jf/Users/uid/Items/Resume" -> """{"Items":[
@@ -119,5 +120,9 @@ class JellyfinSourceTest {
         assertEquals("http://192.168.1.10:8096", jellyfinBase("192.168.1.10:8096"))
         assertEquals("https://demo.jellyfin.org/stable", jellyfinBase(" https://demo.jellyfin.org/stable/web/#/home.html "))
         assertEquals("http://nas:8096/jf", jellyfinBase("http://nas:8096/jf/"))
+    }
+
+    @Test fun introSegment() = runTest { // #71
+        assertEquals(5_000L..65_000L, source().intro("e1"))
     }
 }

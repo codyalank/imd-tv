@@ -2,6 +2,15 @@
 (function () {
   document.documentElement.classList.remove('no-js');
 
+  // The first-run video plays only while it's in view; with reduced motion it waits for its own play button.
+  var firstRun = document.querySelector('.story-video video');
+  if (firstRun) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) firstRun.controls = true;
+    else new IntersectionObserver(function (es) {
+      if (es[0].isIntersecting) firstRun.play().catch(function () { firstRun.controls = true; }); else firstRun.pause();
+    }, { threshold: 0.4 }).observe(firstRun);
+  }
+
   // Eased wheel scrolling: each wheel step moves a target and the page glides to it, slowing as it arrives.
   // Touch, keyboard, scrollbar and anchor scrolling stay native; off for people who ask for reduced motion.
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -66,3 +75,10 @@
   window.addEventListener('scroll', onScroll, { passive: true });
   onScroll();
 })();
+
+// Tiles with four or more shots: the CSS timings cover two or three, so step through the rest here.
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.querySelectorAll('.shot.rotate').forEach(f => {
+  const im = [...f.querySelectorAll('img')]; if (im.length < 4) return;
+  f.classList.add('js'); let i = 0;
+  setInterval(() => { im[i].classList.remove('on'); i = (i + 1) % im.length; if (i) im[i].classList.add('on'); }, 7000);
+});

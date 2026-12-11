@@ -108,6 +108,28 @@ class SearchRepository(private val db: AppDatabase) {
         }.filter { it.p.stop > now }.sortedBy { it.p.start }.take(cap)
     }
 
+    /** Catch-up (#75): programmes that are over, still in their channel's archive, whose title has every word; newest first. */
+    suspend fun past(providerId: Long, strip: List<String>, query: String, now: Long, cap: Int = 300): List<GuideHit> = withContext(Dispatchers.Default) {
+        val words = queryWords(query)
+        if (words.isEmpty()) return@withContext emptyList()
+        val visible = index(providerId, Kind.LIVE, strip).mapTo(HashSet()) { it.id }
+        val channels = db.channelDao().withArchive(providerId).filter { it.id in visible }.associateBy { it.id }
+        val byKey = channels.keys.chunked(SQL_CHUNK).flatMap { db.epgDao().linksFor(it) }.filter { !it.isNoGuide }.groupBy { ProgrammeEntity.key(it.sourceId, it.xmltvId) }
+        if (byKey.isEmpty()) return@withContext emptyList()
+        val sources = db.epgDao().sources(providerId).associateBy { it.id }
+        val pattern = "%" + words.maxBy { it.length }.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%" // as in guide()
+        val slack = maxOf(db.channelDao().maxEpgOffset(providerId), sources.values.maxOfOrNull { kotlin.math.abs(it.offsetMinutes) } ?: 0) * 60_000L
+        val from = now - channels.values.maxOf { it.archiveDays ?: 0 } * 86_400_000L
+        byKey.keys.chunked(SQL_CHUNK).flatMap { db.programmeDao().searchPast(it, from - slack, now + slack, pattern, cap) }
+            .filter { matchesAll(foldForSearch(it.title), words) }
+            .mapNotNull { r ->
+                // One result per programme: the channel (HD, SD…) keeping it longest.
+                val ch = byKey[r.epgChannelKey].orEmpty().mapNotNull { channels[it.channelId] }.maxByOrNull { it.archiveDays ?: 0 } ?: return@mapNotNull null
+                val off = sources[r.sourceId]?.let { effectiveOffsetMinutes(ch, it) * 60_000L } ?: 0L
+                GuideHit(ch, org.imdtv.iptvtv.data.repo.GuideProgramme(r.title, r.desc, r.episodeNum, r.start + off, r.stop + off, r.ageRating))
+            }.filter { it.p.stop <= now && it.p.start >= now - (it.ch.archiveDays ?: 0) * 86_400_000L }.sortedByDescending { it.p.start }.take(cap)
+    }
+
     /** [categoryId] null = every visible item of [kind]. No cap. */
     suspend fun inCategory(providerId: Long, kind: Kind, categoryId: Long?, query: String): List<VodItem> {
         val words = queryWords(query)

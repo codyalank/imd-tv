@@ -87,12 +87,14 @@ fun EpgGroupRows(vm: SettingsViewModel, first: Modifier, sourcesOpener: Modifier
     val sources by vm.activeSources.collectAsState()
     var confirmClear by remember { mutableStateOf(false) }
     val updating by vm.guideUpdating.collectAsState()
-    SettingRow(stringResource(R.string.set_a_update_now), if (updating) stringResource(R.string.set_a_updating_guide) else guideStatus(sources) ?: stringResource(R.string.set_a_download_guide),
+    val waiting by vm.guideWaiting.collectAsState()
+    SettingRow(stringResource(R.string.set_a_update_now), if (waiting != null) org.imdtv.iptvtv.ui.live.guideWaitText(waiting!!).trim() else if (updating) stringResource(R.string.set_a_updating_guide) else guideStatus(sources) ?: stringResource(R.string.set_a_download_guide),
         null, first, busy = updating) { vm.refreshGuide() }
     SettingRow(stringResource(R.string.set_a_epg_sources), stringResource(R.string.set_a_epg_sources_expl), "${sources.size} ›", sourcesOpener) { onOpenSources() }
     PriorityRows(R.string.set_a_priority_where_guides, s.guideOrder, GuideKind.entries, 3, { stringResource(it.labelRes) }, defaults = DEFAULT_GUIDE_ORDER) { vm.setGuideOrder(it) }
     SwitchRow(stringResource(R.string.set_a_borrow_guide), stringResource(R.string.set_a_borrow_guide_expl),
         s.borrowSiblingGuide) { on -> vm.setBorrowSiblingGuide(on) }
+    SwitchRow(stringResource(R.string.set_a_name_guide), stringResource(R.string.set_a_name_guide_expl), s.nameGuideAuto) { on -> vm.update { it.copy(nameGuideAuto = on) } }
     SettingRow(
         stringResource(R.string.set_a_clear_guide),
         if (confirmClear) stringResource(R.string.set_a_clear_guide_confirm) else stringResource(R.string.set_a_clear_guide_expl),
@@ -157,6 +159,9 @@ fun EpgSourcesPage(vm: SettingsViewModel, modifier: Modifier, first: FocusReques
                     form["url"].orEmpty().split(Regex("""[\s,]+""")).filter { Uri.parse(it).host != null }.forEach { vm.addSource(p.id, it) }
                 }, Modifier.fillMaxWidth().padding(top = 6.dp).bringIntoViewRequester(qrSpot),
                 done = stringResource(R.string.set_a_phone_epg_done))
+            // One offset for every source: each has its own, so setting one left the channels matched to the others unchanged.
+            if (sources.size > 1) StepperRow(stringResource(R.string.set_a_time_offset_all), stringResource(R.string.set_a_time_offset_all_expl), OFFSET_STEPS,
+                sources.map { it.offsetMinutes }.distinct().singleOrNull() ?: 0, ::formatOffset, Modifier.padding(top = 12.dp)) { vm.setOffsetAll(p.id, it) }
             sources.forEach { s ->
                 key(s.id) {
                     var confirmRemove by remember { mutableStateOf(false) }

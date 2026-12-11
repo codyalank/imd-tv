@@ -42,6 +42,8 @@
     <string name="live_menu_keep_it">Διατήρηση</string>
     <string name="live_menu_move">Μετακίνηση</string>
     <string name="live_menu_sort_by">Ταξινόμηση κατά…</string>
+    <string name="live_menu_copy_to">Αντιγραφή καναλιών σε</string>
+    <string name="live_menu_copy_to_title">Αντιγραφή %1$s σε</string>
     <string name="live_menu_sort_playlist">Λίστα</string>
     <string name="live_menu_sort_az_switch">Α–Ω</string>
     <string name="live_menu_sort_manual">Χειροκίνητη</string>
@@ -56,6 +58,7 @@
     <string name="live_menu_no_past">Δεν υπάρχουν παλαιότερες εκπομπές στον οδηγό</string>
     <string name="live_menu_pick_day">Επιλογή ημέρας · %1$s</string>
     <string name="live_menu_record">Εγγραφή</string>
+    <string name="live_menu_name_guide">Όνομα καναλιού ως πρόγραμμα</string>
     <string name="live_menu_record_later">Εγγραφή μεταγενέστερης εκπομπής</string>
     <string name="live_menu_record_now">Εγγραφή τώρα</string>
     <string name="live_menu_remind">Υπενθύμιση</string>
@@ -146,4 +149,16 @@
     <string name="crash_title">Το IMD TV σταμάτησε κατά την εκκίνηση. Αντιγράψτε τις λεπτομέρειες παρακάτω σε ένα issue στο GitHub.</string>
     <string name="crash_copy">Αντιγραφή</string>
     <string name="crash_open_anyway">Άνοιγμα ούτως ή άλλως</string>
+    <string name="live_picker_now">Τώρα: %1$s</string>
+    <string name="multi_layout_pip">Διάταξη: εικόνα μέσα σε εικόνα</string>
+    <string name="multi_layout_grid">Διάταξη: πλακίδια</string>
+    <string name="multi_make_main">Ορισμός ως κύρια εικόνα</string>
+    <string name="live_paused">Σε παύση</string>
+    <string name="live_shift_pause">Παύση</string>
+    <string name="live_shift_play">Αναπαραγωγή</string>
+    <string name="live_shift_back">Επαναφορά προς τα πίσω</string>
+    <string name="live_shift_forward">Γρήγορη προώθηση</string>
+    <string name="live_no_channels">Αυτή η λίστα δεν έχει ζωντανά κανάλια. Έλεγξέ τη στις Ρυθμίσεις › Λίστες.</string>
+    <string name="live_guide_waiting">"  Η ενημέρωση οδηγού περιμένει σύνδεση στο διαδίκτυο"</string>
+    <string name="live_guide_retry">"  Η ενημέρωση οδηγού απέτυχε· νέα προσπάθεια στις %1$s"</string>
 </resources>

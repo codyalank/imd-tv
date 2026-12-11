@@ -63,6 +63,21 @@ class LiveTsDataSourceTest {
         assertArrayEquals(part(0, 100_000) + other, drain(src, 150_000))
     }
 
+    /** Live pause reads ahead of the player, so it meets the provider's end again and again before there is more. */
+    @Test
+    fun reconnectsWithNothingNewDontEndAPatientStream() {
+        val same = List(5) { part(0, 100_000) }
+        assertEquals(400_000, drain(LiveTsDataSource(Fake(same + listOf(part(0, 400_000))), retries = 6, log = {}), 400_000).size)
+        assertEquals(100_000, drain(LiveTsDataSource(Fake(same + listOf(part(0, 400_000))), log = {}), 400_000).size)
+    }
+
+    @Test
+    fun aReconnectThatCarriesOnIsNotAFailure() {
+        // Every connection ends as soon as it has passed on its little bit more.
+        val src = LiveTsDataSource(Fake((1..8).map { part(0, it * 50_000) }), log = {})
+        assertArrayEquals(video, drain(src, video.size))
+    }
+
     @Test
     fun givesUpWhenReconnectsKeepFailing() {
         val fake = Fake(listOf(part(0, 10_000), null, null, null, null, null))

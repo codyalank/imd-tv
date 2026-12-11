@@ -150,6 +150,8 @@
     <string name="set_a_epg_sources_playlist_expl">Lägg till, byt namn på, tidsförskjut eller ta bort den här spellistans guidekällor</string>
     <string name="set_a_borrow_guide">Låna guide från liknande kanaler</string>
     <string name="set_a_borrow_guide_expl">En kanal utan guide använder en med samma namn, t.ex. Sport HEVC använder Sport</string>
+    <string name="set_a_name_guide">Evenemangskanaler: namn som guide</string>
+    <string name="set_a_name_guide_expl">Kanaler utan guide vars namn är ett evenemang (\"ESPN+ 07: Duke vs UNC 7:00 PM\") visar namnet som program. Valfri kanal: håll OK › Guidealternativ</string>
     <string name="set_a_clear_guide">Rensa guidedata</string>
     <string name="set_a_clear_guide_confirm">Tryck på OK igen — guiden förblir tom till nästa uppdatering</string>
     <string name="set_a_clear_guide_expl">Ta bort nedladdade program och automatiska kanallänkar</string>
@@ -322,4 +324,19 @@
     <string name="set_a_deleting">Tar bort…</string>
     <string name="set_a_mark_playing">Markera kanalen som spelas</string>
     <string name="set_a_mark_playing_expl">En ▶ före namnet på kanalen som spelas, så att du hittar den igen efter att ha bläddrat i guiden</string>
+    <string name="set_a_playlist_guide">Spellistans namn i guiden</string>
+    <string name="set_a_playlist_guide_expl">Visar bredvid klockan vilken spellista guiden kommer från</string>
+    <string name="set_a_rail_docked">Kategorier alltid till vänster</string>
+    <string name="set_a_rail_docked_expl">Visar alltid kategorilistan bredvid guiden; Vänster från första kolumnen går in i den</string>
+    <string name="set_a_playlist_player">Spellistans namn i spelaren</string>
+    <string name="set_a_playlist_player_expl">Visar ovanför kanalnamnet vilken spellista kanalen som spelas kommer från</string>
+    <string name="set_a_account">Konto</string>
+    <string name="set_a_account_unavailable">Leverantören svarade inte. OK försöker igen.</string>
+    <string name="set_a_account_expires">Går ut %1$s</string>
+    <string name="set_a_account_no_expiry">Inget utgångsdatum</string>
+    <string name="set_a_account_connections">%1$d av %2$d anslutningar används</string>
+    <string name="set_a_time_offset_all">Tidsförskjutning: alla guider</string>
+    <string name="set_a_time_offset_all_expl">Ger alla guider nedan samma förskjutning. En kanal med egen förskjutning behåller den</string>
+    <string name="set_a_logo_size">Storlek på kanallogga</string>
+    <string name="set_a_logo_size_expl">Logga i guidens huvud och i helskärmsinfon. Ett medelstort huvud visar varje storlek lite mindre; ett litet stannar på Medel</string>
 </resources>

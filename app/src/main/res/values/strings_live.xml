@@ -42,6 +42,8 @@
     <string name="live_menu_keep_it">Keep it</string>
     <string name="live_menu_move">Move</string>
     <string name="live_menu_sort_by">Sort by…</string>
+    <string name="live_menu_copy_to">Copy channels to</string>
+    <string name="live_menu_copy_to_title">Copy %1$s to</string>
     <string name="live_menu_sort_playlist">Playlist</string>
     <string name="live_menu_sort_az_switch">A–Z</string>
     <string name="live_menu_sort_manual">Manual</string>
@@ -56,6 +58,7 @@
     <string name="live_menu_no_past">No past programmes in the guide</string>
     <string name="live_menu_pick_day">Pick a day · %1$s</string>
     <string name="live_menu_record">Record</string>
+    <string name="live_menu_name_guide">Use channel name as guide</string>
     <string name="live_menu_record_later">Record a later programme</string>
     <string name="live_menu_record_now">Record now</string>
     <string name="live_menu_remind">Remind me</string>
@@ -145,4 +148,16 @@
     <string name="multi_locked">Locked</string>
     <string name="live_tab_house" translatable="false">House</string>
     <string name="live_menu_watch_on_house" translatable="false">Watch on the whole house</string>
+    <string name="live_picker_now">Now: %1$s</string>
+    <string name="multi_layout_pip">Layout: picture in picture</string>
+    <string name="multi_layout_grid">Layout: tiles</string>
+    <string name="multi_make_main">Make main picture</string>
+    <string name="live_paused">Paused</string>
+    <string name="live_shift_pause">Pause</string>
+    <string name="live_shift_play">Play</string>
+    <string name="live_shift_back">Rewind</string>
+    <string name="live_shift_forward">Fast-forward</string>
+    <string name="live_no_channels">This playlist has no live channels. Check it in Settings › Playlists.</string>
+    <string name="live_guide_waiting">"  Guide update waiting for an internet connection"</string>
+    <string name="live_guide_retry">"  Guide update failed; trying again at %1$s"</string>
 </resources>

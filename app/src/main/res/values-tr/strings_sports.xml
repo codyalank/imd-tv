@@ -12,7 +12,6 @@
     <string name="sports_favourites_title">Takımların ve yarışmaların</string>
     <string name="sports_no_favourites">Bu gün takımlarının veya yarışmalarının maçı yok. Bunları Favori takımlar ve Favori yarışmalar bölümünden seç.</string>
     <string name="sports_no_games">Bu gün maç yok.</string>
-    <string name="sports_no_other_games">Bu gün başka maç yok.</string>
     <string name="sports_stats">İstatistikler / Tüm Yayınlar</string>
     <string name="sports_preview">Ön izleme</string>
     <string name="sports_updated">Güncellendi %1$s</string>
@@ -42,6 +41,12 @@
     <string name="sports_sport_cricket">Kriket</string>
     <string name="sports_show_tab">SportsHub\'ı göster</string>
     <string name="sports_show_tab_expl">Üst menüdeki SportsHub sekmesi. Skorlar yalnızca sekme açıkken alınır.</string>
+    <string name="sports_spoiler_free">Spoiler yok</string>
+    <string name="sports_spoiler_free_expl">Skorları, sonuçları, maç olaylarını ve son formu gizle</string>
+    <string name="sports_reminders">Maç hatırlatıcıları</string>
+    <string name="sports_reminders_expl">Takip edilen bir takım oynamadan 5 dakika önce bir uyarı, rehber gösteriyorsa İzle ile. Uygulama açıkken skorlar alınır</string>
+    <string name="sports_reminder_body">%1$s saat %2$s\'de başlıyor</string>
+    <string name="sports_reminder_match">Maç ayrıntıları</string>
     <string name="sports_preview_fade">Ön izleme geçişi</string>
     <string name="sports_preview_fade_expl">Ön izleme, TV rehberi gibi arka plana karışır. Kapalı: çerçeveli kutu.</string>
     <string name="sports_sports_title">Sporlar</string>
@@ -82,4 +87,17 @@
     <string name="sports_col_ga">YG</string>
     <string name="sports_last5">Son 5</string>
     <string name="sports_region_asia">Asya</string>
+    <string name="sports_all">Tüm sporlar</string>
+    <string name="sports_sport_motorsport">Motor sporları</string>
+    <string name="sports_sport_boxing">Boks</string>
+    <string name="sports_sport_darts">Dart</string>
+    <string name="sports_sport_handball">Hentbol</string>
+    <string name="sports_sport_gaelic">Gal sporları</string>
+    <string name="sports_sport_wrestling">Güreş</string>
+    <string name="sports_sport_lacrosse">Lakros</string>
+    <string name="sports_sport_baseball">Beyzbol</string>
+    <string name="sports_sport_rugby_league">Rugby ligi</string>
+    <string name="sports_sport_aussie_rules">Avustralya futbolu</string>
+    <string name="sports_sport_tennis">Tenis</string>
+    <string name="sports_no_team_list">Bu sporda takip edilecek takım yok.</string>
 </resources>

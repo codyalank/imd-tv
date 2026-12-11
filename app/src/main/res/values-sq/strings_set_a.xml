@@ -151,6 +151,8 @@
     <string name="set_a_epg_sources_playlist_expl">Shtoni, riemërtoni, zhvendosni orën ose hiqni burimet e programit të kësaj liste</string>
     <string name="set_a_borrow_guide">Merr programin nga kanale të ngjashme</string>
     <string name="set_a_borrow_guide_expl">Një kanal pa program përdor një me të njëjtin emër, p.sh. Sport HEVC përdor Sport</string>
+    <string name="set_a_name_guide">Kanale ngjarjesh: emri si udhëzues</string>
+    <string name="set_a_name_guide_expl">Kanalet pa udhëzues, emri i të cilëve është ngjarje (\"ESPN+ 07: Duke vs UNC 7:00 PM\"), e tregojnë emrin si program. Çdo kanal: mbaj OK › Opsionet e udhëzuesit</string>
     <string name="set_a_clear_guide">Pastro të dhënat e programit</string>
     <string name="set_a_clear_guide_confirm">Shtypni OK përsëri — programi mbetet bosh deri në përditësimin e radhës</string>
     <string name="set_a_clear_guide_expl">Heq emisionet e shkarkuara dhe lidhjet automatike të kanaleve</string>
@@ -323,4 +325,19 @@
     <string name="set_a_deleting">Po fshihet…</string>
     <string name="set_a_mark_playing">Shëno kanalin që po luan</string>
     <string name="set_a_mark_playing_expl">Një ▶ para emrit të kanalit që po luan, që ta gjeni sërish pasi të lëvizni në udhëzues</string>
+    <string name="set_a_playlist_guide">Emri i listës në udhëzues</string>
+    <string name="set_a_playlist_guide_expl">Tregon pranë orës nga cila listë është udhëzuesi</string>
+    <string name="set_a_rail_docked">Kategoritë gjithmonë majtas</string>
+    <string name="set_a_rail_docked_expl">Shfaq gjithmonë listën e kategorive pranë udhëzuesit; Majtas nga kolona e parë kalon tek ajo</string>
+    <string name="set_a_playlist_player">Emri i listës në luajtës</string>
+    <string name="set_a_playlist_player_expl">Tregon mbi emrin e kanalit nga cila listë është kanali që po luhet</string>
+    <string name="set_a_account">Llogaria</string>
+    <string name="set_a_account_unavailable">Ofruesi nuk u përgjigj. OK provon përsëri.</string>
+    <string name="set_a_account_expires">Skadon më %1$s</string>
+    <string name="set_a_account_no_expiry">Pa datë skadimi</string>
+    <string name="set_a_account_connections">%1$d nga %2$d lidhje në përdorim</string>
+    <string name="set_a_time_offset_all">Zhvendosja e orës: të gjithë guidat</string>
+    <string name="set_a_time_offset_all_expl">Vendos të njëjtën zhvendosje për të gjitha guidat më poshtë. Një kanal me zhvendosje të vetën e ruan atë</string>
+    <string name="set_a_logo_size">Madhësia e logos së kanalit</string>
+    <string name="set_a_logo_size_expl">Logoja në kokën e programit dhe në informacionin në ekran të plotë. Koka mesatare e tregon çdo madhësi pak më të vogël; e vogla mbetet Mesatare</string>
 </resources>

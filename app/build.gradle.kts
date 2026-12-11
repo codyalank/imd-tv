@@ -12,6 +12,8 @@ plugins {
 android {
     namespace = "org.imdtv.iptvtv"
     compileSdk = 35
+    // Two newer libraries each carry this OSGi manifest: unused at runtime.
+    packaging { resources.excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF" }
 
     defaultConfig {
         // House TV fork: its own id, so it installs beside upstream IMD TV and the House Channel app.
@@ -19,8 +21,8 @@ android {
         // 25: Fire Stick 4K 1st gen (Fire OS 6 = Android 7.1) said "problem parsing the package" at 26 (#30).
         minSdk = 25
         targetSdk = 35
-        versionCode = 17
-        versionName = "0.9.1"
+        versionCode = 20
+        versionName = "1.1.0"
         // House TV: OTA from the House Channel relay compares versionCode, so it must keep rising (see house.properties).
         val houseBuild = Properties().apply { rootProject.file("house.properties").inputStream().use(::load) }
             .getProperty("build").toInt()

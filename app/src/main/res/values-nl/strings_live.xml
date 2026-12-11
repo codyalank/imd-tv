@@ -42,6 +42,8 @@
     <string name="live_menu_keep_it">Behouden</string>
     <string name="live_menu_move">Verplaatsen</string>
     <string name="live_menu_sort_by">Sorteren op…</string>
+    <string name="live_menu_copy_to">Zenders kopiëren naar</string>
+    <string name="live_menu_copy_to_title">%1$s kopiëren naar</string>
     <string name="live_menu_sort_playlist">Playlist</string>
     <string name="live_menu_sort_az_switch">A–Z</string>
     <string name="live_menu_sort_manual">Handmatig</string>
@@ -56,6 +58,7 @@
     <string name="live_menu_no_past">Geen afgelopen programma\'s in de gids</string>
     <string name="live_menu_pick_day">Kies een dag · %1$s</string>
     <string name="live_menu_record">Opnemen</string>
+    <string name="live_menu_name_guide">Zendernaam als gids</string>
     <string name="live_menu_record_later">Later programma opnemen</string>
     <string name="live_menu_record_now">Nu opnemen</string>
     <string name="live_menu_remind">Herinner me</string>
@@ -146,4 +149,16 @@
     <string name="crash_title">IMD TV is gestopt tijdens het opstarten. Kopieer de details hieronder naar een GitHub-issue.</string>
     <string name="crash_copy">Kopiëren</string>
     <string name="crash_open_anyway">Toch openen</string>
+    <string name="live_picker_now">Nu: %1$s</string>
+    <string name="multi_layout_pip">Indeling: beeld in beeld</string>
+    <string name="multi_layout_grid">Indeling: tegels</string>
+    <string name="multi_make_main">Als hoofdbeeld</string>
+    <string name="live_paused">Gepauzeerd</string>
+    <string name="live_shift_pause">Pauzeren</string>
+    <string name="live_shift_play">Afspelen</string>
+    <string name="live_shift_back">Terugspoelen</string>
+    <string name="live_shift_forward">Vooruitspoelen</string>
+    <string name="live_no_channels">Deze playlist heeft geen live-zenders. Controleer hem in Instellingen › Playlists.</string>
+    <string name="live_guide_waiting">"  Gids-update wacht op een internetverbinding"</string>
+    <string name="live_guide_retry">"  Gids-update mislukt; nieuwe poging om %1$s"</string>
 </resources>

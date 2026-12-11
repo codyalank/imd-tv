@@ -1,5 +1,6 @@
 package org.imdtv.iptvtv.recording
 
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.annotation.StringRes
 import org.imdtv.iptvtv.R
@@ -31,6 +32,8 @@ sealed interface Prompt {
     /** Decision 10: Record now needs the connection the player holds. */
     data class RecordNowStopsWatching(val channel: String, val onRecord: () -> Unit) : Prompt
     /** [leavePlayer]: playback was stopped for a recording; a full-screen live player returns to the guide. */
+    /** A catch-up download stopped part-way (#103). */
+    data class ResumeDownload(val id: Long, val title: String) : Prompt
     data class Notice(val text: String, val leavePlayer: Boolean = false, @StringRes val res: Int = 0, val args: List<Any> = emptyList()) : Prompt
 }
 
@@ -59,6 +62,11 @@ fun PromptHost(repo: RecordingRepository, onLeavePlayer: () -> Unit) {
             Body(stringResource(R.string.vod_rec_record_now_body))
             MenuItem(stringResource(R.string.vod_rec_record), Modifier.focusRequester(first)) { clear(q); q.onRecord(); onLeavePlayer() }
             MenuItem(stringResource(R.string.vod_cancel), Modifier) { clear(q) }
+        }
+        is Prompt.ResumeDownload -> MenuFrame(stringResource(R.string.vod_rec_resume_q, q.title), onDismiss = { clear(q) }) { first ->
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            MenuItem(stringResource(R.string.vod_rec_resume), Modifier.focusRequester(first)) { clear(q); scope.launch { repo.resumeDownload(q.id) } }
+            MenuItem(stringResource(R.string.vod_rec_not_now), Modifier) { clear(q) }
         }
         is Prompt.Notice -> {
             LaunchedEffect(q) { if (q.leavePlayer) onLeavePlayer(); delay(4_000); clear(q) }

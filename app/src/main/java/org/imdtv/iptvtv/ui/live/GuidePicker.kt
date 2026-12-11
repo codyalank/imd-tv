@@ -43,10 +43,10 @@ fun GuidePicker(vm: LiveViewModel, ch: ChannelEntity, strip: List<String>, onDis
             emptyList<GuideChoice>() -> Note(if (query.isBlank()) stringResource(R.string.live_picker_none_same) else stringResource(R.string.live_picker_none_match))
             else -> d.forEach { choice ->
                 when (choice) {
-                    is GuideChoice.Channel -> MenuItem(choice.channel.displayName(strip) + (choice.category?.let { " · $it" }.orEmpty()), Modifier) {
+                    is GuideChoice.Channel -> MenuItem(choice.channel.displayName(strip) + (choice.category?.let { " · $it" }.orEmpty()), Modifier, note = choice.onNow?.let { stringResource(R.string.live_picker_now, it) }) {
                         vm.useGuideFrom(ch, choice.channel); onDismiss()
                     }
-                    is GuideChoice.Source -> MenuItem("${choice.channel.name} · ${choice.channel.source}", Modifier) {
+                    is GuideChoice.Source -> MenuItem("${choice.channel.name} · ${choice.channel.source}", Modifier, note = choice.onNow?.let { stringResource(R.string.live_picker_now, it) }) {
                         vm.useGuideFrom(ch, choice.channel); onDismiss()
                     }
                 }

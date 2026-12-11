@@ -4,13 +4,12 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.imdtv.iptvtv.data.catalogue.countryLabel
 
-/** `countries/…` .png blob paths from a GitHub git-trees response (a truncated tree is still used). */
-fun parseTree(json: String): List<String> =
+/** `countries/…` .png blob paths from a GitHub git-trees response (a truncated tree is still used); [prefix] goes before each path. */
+fun parseTree(json: String, prefix: String = ""): List<String> =
     Json.parseToJsonElement(json).jsonObject["tree"]?.jsonArray.orEmpty().mapNotNull { e ->
         val o = e.jsonObject
-        val path = o["path"]?.jsonPrimitive?.content ?: return@mapNotNull null
+        val path = prefix + (o["path"]?.jsonPrimitive?.content ?: return@mapNotNull null)
         path.takeIf {
             o["type"]?.jsonPrimitive?.content == "blob" && it.startsWith("countries/") && it.endsWith(".png", ignoreCase = true)
         }
@@ -63,7 +62,7 @@ class TvLogoIndex(paths: List<String>) {
             return pick(hits, key)
         }
         // A one-letter spelling difference ("Scifi"/"Syfi", "Premier"/"Premiere", #24), only when no folder has the key.
-        for (f in folders) near(f)?.find(compact)?.let { return pick(it, key) }
+        for (f in folders.take(NEAR_FOLDERS)) near(f)?.find(compact)?.let { return pick(it, key) }
         return null
     }
 
@@ -89,22 +88,15 @@ class TvLogoIndex(paths: List<String>) {
 
 private fun LogoKey.compact() = digitsKey(key).replace("-", "")
 
+/** One letter apart is only looked for in the likeliest folders: across every country it finds strangers. */
+private const val NEAR_FOLDERS = 4
 private val FALLBACK_FOLDERS = listOf("united-kingdom", "united-states", "international")
 
-/** Countries whose tv-logos folder isn't the slug of our label (checked against the real tree, 2026-11-11). */
-private val FOLDER_OVERRIDES: Map<String, String> = buildMap {
-    put("CZ", "czech-republic")
-    listOf("SE", "NO", "DK", "FI").forEach { put(it, "nordic") }
-    listOf("SA", "EG", "QA", "KW", "MA", "DZ", "TN", "JO", "IQ", "SY", "OM", "BH", "YE", "LY", "SD").forEach { put(it, "world-middle-east") }
-}
-
-private val NON_SLUG = Regex("""[^a-z0-9]+""")
-
-/** The category's tv-logos folder, or UK → US → international when it has no country or no folder. */
-fun countryFolders(country: String?, index: TvLogoIndex): List<String> {
-    val folder = when {
-        country == null || country.startsWith("script:") || country.startsWith("lang:") -> null
-        else -> FOLDER_OVERRIDES[country] ?: countryLabel(country).lowercase().replace(NON_SLUG, "-").trim('-')
-    }
-    return if (folder != null && folder in index.folders) listOf(folder) else FALLBACK_FOLDERS.filter { it in index.folders }
+/**
+ * The category's tv-logos folder (nothing when its country isn't chosen), or the TV's country → UK → US → international when
+ * it has no country or no folder; [all]: every chosen folder after those, for playlists that name no country at all.
+ */
+fun countryFolders(country: String?, index: TvLogoIndex, tvCountry: String? = null, all: Boolean = false): List<String> {
+    logoFolderOf(country)?.let { f -> return listOf(f).filter { it in index.folders } }
+    return (listOfNotNull(logoFolderOf(tvCountry)) + FALLBACK_FOLDERS + if (all) index.folders else emptySet()).distinct().filter { it in index.folders }
 }

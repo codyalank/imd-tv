@@ -12,32 +12,48 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import org.imdtv.iptvtv.IptvApp
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.transformLatest
 import org.imdtv.iptvtv.data.epg.EpgImporter
 import org.imdtv.iptvtv.data.epg.epgErrorStatus
 import org.imdtv.iptvtv.data.epg.epgOkStatus
 import org.imdtv.iptvtv.data.epg.selectSources
-import org.imdtv.iptvtv.data.db.ORIGIN_EPGSHARE
 import org.imdtv.iptvtv.data.settings.GuideKind
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.withLock
 
 /** Imports every EPG source of every provider, then rematches channels to guide entries. */
 class EpgRefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result {
+    // The periodic job and "Update now" are separate jobs that Android may start together: both imported the same guide into
+    // the same generation, doubling every programme and the time (#76).
+    override suspend fun doWork(): Result = System.currentTimeMillis().let { queued -> running.withLock { refresh(queued) } }
+
+    /** [queued]: when this run was asked for; a source another run has imported since (keeping the same days) isn't imported again. */
+    private suspend fun refresh(queued: Long): Result {
         val c = (applicationContext as IptvApp).container
         val settings = c.settings.settings.first()
+        val days = settings.epgDaysToKeep to settings.epgPastDays
+        val sameDays = lastDays == days
+        lastDays = days
         val mode = settings.guideOrder
         val active = c.providerRepository.activeProviderId.first()
         var attempted = 0
         var failed = 0
         val started = System.currentTimeMillis()
+        val overdueOnly = inputData.getBoolean(OVERDUE, false)
         // Android stops a job after 10 minutes and WorkManager restarts it; big guides on two playlists can take longer.
-        // A restart skips what the stopped run already imported, so it carries on instead of starting over (#66).
-        Log.i(EpgImporter.TAG, "Guide refresh started (attempt ${runAttemptCount + 1})")
+        // A restart skips what the stopped run already imported, so it carries on instead of starting over (#66). The run's
+        // first start is kept on disk: Android may have killed the app too.
+        val starts = applicationContext.getSharedPreferences("epg_runs", Context.MODE_PRIVATE)
+        val firstStart = if (runAttemptCount == 0) null else starts.getLong(id.toString(), 0L).takeIf { it > 0 }
+        if (runAttemptCount == 0) starts.edit().putLong(id.toString(), started).apply()
+        Log.i(EpgImporter.TAG, "Guide refresh started (attempt ${runAttemptCount + 1}${if (overdueOnly) ", overdue guides" else ""})")
         // The active playlist first: it's the guide on screen.
         for (p in c.db.providerDao().all().sortedBy { it.id != active }) {
             if (p.type.mediaServer) {
@@ -48,11 +64,11 @@ class EpgRefreshWorker(context: Context, params: WorkerParameters) : CoroutineWo
                 continue
             }
             // epgshare01 files follow the active playlist's shown countries; other playlists keep theirs as they are.
-            if (GuideKind.OPEN_SOURCE in mode && p.id == active) {
+            if (GuideKind.OPEN_SOURCE in mode && p.id == active && !overdueOnly) {
                 runCatching { c.epgShare.sync(p.id) }.onFailure { e ->
                     if (e is CancellationException) throw e // a stopped run must not write "Job was cancelled" as a status
                     Log.w(EpgImporter.TAG, "epgshare01 list failed", e)
-                    c.db.epgDao().sources(p.id).filter { it.origin == ORIGIN_EPGSHARE }.forEach { c.db.epgDao().setStatus(it.id, epgErrorStatus(e)) }
+                    // Not a status: the known files are still imported below, and say themselves how that went.
                 }
             }
             val all = c.db.epgDao().sources(p.id)
@@ -61,11 +77,13 @@ class EpgRefreshWorker(context: Context, params: WorkerParameters) : CoroutineWo
             val sources = (selectSources(all, mode, c.providerRepository.playlistGuideUrls(p.id), settings.guidesOff) + all.filter { it.id in picked }).distinctBy { it.id }
             // Open-source mode keeps epgshare01 files for the active playlist only: another one would lose all its links.
             if (sources.isEmpty() && p.id != active) continue
-            for (s in sources) {
-                if (importedThisRun(s.lastFetched, started, runAttemptCount)) continue
+            val due = if (overdueOnly) sources.filter { overdue(it.lastFetched, started, settings.epgUpdateIntervalHours) } else sources
+            val failedBefore = failed
+            for (s in due) {
+                if (importedThisRun(s.lastFetched, firstStart) || sameDays && (s.lastFetched ?: 0) >= queued) continue
                 attempted++
                 // One bad source must not block the others; keep its previous guide (importer is atomic).
-                runCatching { c.epgImporter.import(s, settings.epgDaysToKeep, settings.epgPastDays) }
+                runCatching { c.epgImporter.import(s, settings.epgDaysToKeep, settings.epgPastDays, catchUp = settings.catchUpOn) }
                     .onSuccess { c.db.epgDao().setStatus(s.id, epgOkStatus(applicationContext, System.currentTimeMillis(), it, ZoneId.systemDefault())) }
                     .onFailure {
                         if (it is CancellationException) throw it
@@ -74,20 +92,54 @@ class EpgRefreshWorker(context: Context, params: WorkerParameters) : CoroutineWo
                         c.db.epgDao().setStatus(s.id, epgErrorStatus(it))
                     }
             }
+            if (overdueOnly && failed - failedBefore == due.size) continue // nothing new to match
             val t = System.currentTimeMillis()
             val m = c.epgMatcher.rematch(p.id, mode)
             Log.i(EpgImporter.TAG, "Provider ${p.id}: ${m.matched} matched (${m.borrowed} borrowed), ${m.unmatched} unmatched in ${System.currentTimeMillis() - t} ms")
         }
-        return if (shouldRetry(attempted, failed)) Result.retry() else Result.success()
+        val again = if (overdueOnly) retryOverdue(failed, runAttemptCount) else shouldRetry(attempted, failed)
+        if (again) return Result.retry()
+        starts.edit().remove(id.toString()).apply()
+        return Result.success()
     }
 
     companion object {
+        private val running = kotlinx.coroutines.sync.Mutex()
+        private var lastDays: Pair<Int, Int>? = null // under [running]
+
         /** A dead feed among good ones waits for the next period instead of re-importing every source. */
         fun shouldRetry(attempted: Int, failed: Int) = attempted > 0 && failed == attempted
 
-        /** A restarted run ([attempt] > 0) skips a source imported in the 2 hours before it [started]. */
-        fun importedThisRun(lastFetched: Long?, started: Long, attempt: Int) =
-            attempt > 0 && lastFetched != null && started - lastFetched < 2 * 3_600_000L
+        /** A restarted run skips a source imported since its [firstStart]; null = this is its first attempt (or that isn't known). */
+        fun importedThisRun(lastFetched: Long?, firstStart: Long?) = lastFetched != null && firstStart != null && lastFetched >= firstStart
+
+        /** Past its interval. The hour's grace leaves a guide that is just due to the periodic run. */
+        fun overdue(lastFetched: Long?, now: Long, intervalHours: Int) = lastFetched == null || now - lastFetched > TimeUnit.HOURS.toMillis(intervalHours + 1L)
+
+        /** About a quarter of an hour of tries; then the next return to the app. */
+        fun retryOverdue(failed: Int, attempt: Int) = failed > 0 && attempt < 4
+
+        /** One waiting for its next try has nothing to lose: the box may have network now. */
+        fun overduePolicy(states: List<WorkInfo.State>) = if (WorkInfo.State.RUNNING in states) ExistingWorkPolicy.KEEP else ExistingWorkPolicy.REPLACE
+
+        private const val OVERDUE = "overdue"
+
+        /**
+         * The app is back on screen: guides that are overdue are fetched now. In standby the periodic run fails (no network, or no
+         * DNS yet) and its next try can be 5 hours off, or a whole interval if another guide worked (#84). A job of its own, so
+         * one of the others in that wait doesn't hold it up; the delay gives Wi-Fi and DNS time after a wake.
+         */
+        fun runOverdue(context: Context) {
+            val wm = WorkManager.getInstance(context)
+            val infos = wm.getWorkInfosForUniqueWork(NAME_OVERDUE)
+            infos.addListener({
+                val states = runCatching { infos.get().map { it.state } }.getOrDefault(emptyList())
+                wm.enqueueUniqueWork(NAME_OVERDUE, overduePolicy(states), OneTimeWorkRequestBuilder<EpgRefreshWorker>()
+                    .setConstraints(network).setInitialDelay(15, TimeUnit.SECONDS).setInputData(workDataOf(OVERDUE to true)).build())
+            }, Runnable::run)
+        }
+
+        private const val NAME_OVERDUE = "epg-refresh-overdue"
         private val network = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
         /** UPDATE keeps the period's timing but applies a changed interval. */
@@ -101,9 +153,28 @@ class EpgRefreshWorker(context: Context, params: WorkerParameters) : CoroutineWo
         /** True while a refresh runs (or waits for the network after Update now). */
         fun updating(context: Context): kotlinx.coroutines.flow.Flow<Boolean> =
             WorkManager.getInstance(context).getWorkInfosFlow(androidx.work.WorkQuery.fromUniqueWorkNames(listOf(NOW, "epg-refresh")))
-                // The periodic job is ENQUEUED between runs, so only a one-off counts while it waits.
+                // The periodic job is ENQUEUED between runs, so only a one-off counts while it waits; a failed one waiting for its
+                // retry (up to hours away) isn't updating: see [waiting].
                 .map { infos -> infos.any { it.state == WorkInfo.State.RUNNING ||
-                    (it.state == WorkInfo.State.ENQUEUED && it.periodicityInfo == null) } }
+                    (it.state == WorkInfo.State.ENQUEUED && it.periodicityInfo == null && it.runAttemptCount == 0) } }
+
+        /**
+         * Why a one-off refresh isn't running: null = it is, or there's none; [WAITING_FOR_NETWORK] = its first try has waited
+         * 10 s (WorkManager holds it until the network has working internet, which may never come); else the time of its next
+         * try after a failed one. Either way "Updating guide…" would have spun for hours.
+         */
+        @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+        fun waiting(context: Context): kotlinx.coroutines.flow.Flow<Long?> =
+            WorkManager.getInstance(context).getWorkInfosFlow(androidx.work.WorkQuery.fromUniqueWorkNames(listOf(NOW, "epg-refresh")))
+                .map { infos ->
+                    if (infos.any { it.state == WorkInfo.State.RUNNING }) null
+                    else infos.firstOrNull { it.state == WorkInfo.State.ENQUEUED && it.periodicityInfo == null }
+                        ?.let { if (it.runAttemptCount == 0) WAITING_FOR_NETWORK else it.nextScheduleTimeMillis }
+                }
+                .distinctUntilChanged()
+                .transformLatest { if (it == WAITING_FOR_NETWORK) kotlinx.coroutines.delay(10_000); emit(it) }
+
+        const val WAITING_FOR_NETWORK = 0L
 
         /**
          * Runs a refresh now. Never cancels one already running: [automatic] triggers (app start, daily playlist sync)
@@ -114,8 +185,11 @@ class EpgRefreshWorker(context: Context, params: WorkerParameters) : CoroutineWo
             val wm = WorkManager.getInstance(context)
             val infos = wm.getWorkInfosForUniqueWork(NOW)
             infos.addListener({
-                val states = runCatching { infos.get().map { it.state } }.getOrDefault(emptyList())
-                policy(states, automatic, backlogOnly)?.let {
+                val all = runCatching { infos.get() }.getOrDefault(emptyList())
+                val states = all.map { it.state }
+                // Update now on one waiting hours for its retry: start again now.
+                val retrying = all.any { it.state == WorkInfo.State.ENQUEUED && it.runAttemptCount > 0 }
+                (if (!automatic && retrying) ExistingWorkPolicy.REPLACE else policy(states, automatic, backlogOnly))?.let {
                     wm.enqueueUniqueWork(NOW, it, OneTimeWorkRequestBuilder<EpgRefreshWorker>().setConstraints(network).build())
                 }
             }, Runnable::run)

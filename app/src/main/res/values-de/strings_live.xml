@@ -42,6 +42,8 @@
     <string name="live_menu_keep_it">Behalten</string>
     <string name="live_menu_move">Verschieben</string>
     <string name="live_menu_sort_by">Sortieren nach…</string>
+    <string name="live_menu_copy_to">Sender kopieren nach</string>
+    <string name="live_menu_copy_to_title">%1$s kopieren nach</string>
     <string name="live_menu_sort_playlist">Playlist</string>
     <string name="live_menu_sort_az_switch">A–Z</string>
     <string name="live_menu_sort_manual">Manuell</string>
@@ -56,6 +58,7 @@
     <string name="live_menu_no_past">Keine vergangenen Sendungen im Programm</string>
     <string name="live_menu_pick_day">Tag wählen · %1$s</string>
     <string name="live_menu_record">Aufnehmen</string>
+    <string name="live_menu_name_guide">Sendername als Programm</string>
     <string name="live_menu_record_later">Spätere Sendung aufnehmen</string>
     <string name="live_menu_record_now">Jetzt aufnehmen</string>
     <string name="live_menu_remind">Erinnern</string>
@@ -146,4 +149,16 @@
     <string name="crash_title">IMD TV wurde beim Start beendet. Kopiere die Details unten in ein GitHub-Issue.</string>
     <string name="crash_copy">Kopieren</string>
     <string name="crash_open_anyway">Trotzdem öffnen</string>
+    <string name="live_picker_now">Jetzt: %1$s</string>
+    <string name="multi_layout_pip">Layout: Bild im Bild</string>
+    <string name="multi_layout_grid">Layout: Kacheln</string>
+    <string name="multi_make_main">Als Hauptbild</string>
+    <string name="live_paused">Pausiert</string>
+    <string name="live_shift_pause">Pause</string>
+    <string name="live_shift_play">Wiedergabe</string>
+    <string name="live_shift_back">Zurückspulen</string>
+    <string name="live_shift_forward">Vorspulen</string>
+    <string name="live_no_channels">Diese Playlist hat keine Live-Sender. Prüfe sie unter Einstellungen › Playlists.</string>
+    <string name="live_guide_waiting">"  Guide-Update wartet auf eine Internetverbindung"</string>
+    <string name="live_guide_retry">"  Guide-Update fehlgeschlagen; neuer Versuch um %1$s"</string>
 </resources>

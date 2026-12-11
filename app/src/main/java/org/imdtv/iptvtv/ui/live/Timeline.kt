@@ -53,9 +53,9 @@ object Timeline {
 
 enum class OkAction { PREVIEW, FULL_SCREEN }
 
-/** Spec §4.1: without autoplay, OK previews a channel and a second OK on the previewing one goes full screen. */
-fun okAction(autoplayOnScroll: Boolean, previewingId: Long?, channelId: Long): OkAction =
-    if (autoplayOnScroll || previewingId == channelId) OkAction.FULL_SCREEN else OkAction.PREVIEW
+/** Spec §4.1: without autoplay, OK previews a channel and a second OK on the previewing one goes full screen; [okFullScreen] (#97) skips the preview. */
+fun okAction(autoplayOnScroll: Boolean, previewingId: Long?, channelId: Long, okFullScreen: Boolean = false): OkAction =
+    if (autoplayOnScroll || okFullScreen || previewingId == channelId) OkAction.FULL_SCREEN else OkAction.PREVIEW
 
 /** Channel [delta] places from [currentId] in [ids], wrapping at the ends; a channel not in the list zaps to the first. */
 fun zap(ids: List<Long>, currentId: Long, delta: Int): Long? {

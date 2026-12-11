@@ -3,7 +3,6 @@ package org.imdtv.iptvtv.ui.live
 import androidx.compose.ui.res.stringResource
 import org.imdtv.iptvtv.R
 
-import org.imdtv.iptvtv.ui.ChannelLogo
 import androidx.compose.ui.draw.clip
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -108,7 +107,7 @@ fun PlusGuideScreen(vm: LiveViewModel, nav: @Composable () -> Unit, onFullScreen
         }
         if (!navFocused) AppLogo(Modifier.align(Alignment.TopCenter).padding(top = 6.dp).size(48.dp))
         val st = vm.settings.collectAsState().value
-        val status = listOfNotNull(clockTime(now).takeIf { st.showDateTime }, dayDate(now).takeIf { st.showDate }, pingMs?.let { pingLabel(it) }).joinToString("   ")
+        val status = listOfNotNull(vm.playlistName.collectAsState().value.takeIf { st.playlistInGuide }, clockTime(now).takeIf { st.showDateTime }, dayDate(now).takeIf { st.showDate }, pingMs?.let { pingLabel(it) }).joinToString("   ")
         if (!navFocused && status.isNotEmpty()) Text(status, fontSize = 12.sp,
             color = Color.White, modifier = Modifier.align(Alignment.TopEnd).padding(top = 16.dp, end = 40.dp))
 
@@ -121,12 +120,10 @@ fun PlusGuideScreen(vm: LiveViewModel, nav: @Composable () -> Unit, onFullScreen
                 programmes[ch.id].orEmpty().firstOrNull { it.start <= at && at < it.stop }
             } }.value
             Row(Modifier.padding(start = 40.dp, top = 52.dp).width(570.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(70.dp, 50.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x33FFFFFF)), contentAlignment = Alignment.Center) {
-                ChannelLogo(ch, logoSource, Modifier.fillMaxSize().padding(4.dp))
-            }
+            org.imdtv.iptvtv.ui.HeaderLogo(ch, logoSource, 70.dp, 50.dp)
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (cur != null) "${if (dayDate(cur.start) != dayDate(now)) "${dayDate(cur.start)} " else ""}${clockTime(cur.start)}  ${cur.title}" else ch.displayName(strip), fontSize = 15.sp * org.imdtv.iptvtv.ui.LocalTitleScale.current,
+                    Text(if (cur?.fromName == true) cur.title else if (cur != null) "${if (dayDate(cur.start) != dayDate(now)) "${dayDate(cur.start)} " else ""}${clockTime(cur.start)}  ${cur.title}" else ch.displayName(strip), fontSize = 15.sp * org.imdtv.iptvtv.ui.LocalTitleScale.current,
                         color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     heroBadges(focused?.id, previewingId, formats).forEach { b ->
                         Text(b, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
@@ -134,8 +131,7 @@ fun PlusGuideScreen(vm: LiveViewModel, nav: @Composable () -> Unit, onFullScreen
                                 .padding(horizontal = 4.dp, vertical = 1.dp))
                     }
                 }
-                Text(cur?.desc ?: if (cur == null) stringResource(R.string.live_no_guide_info) else "", fontSize = 13.sp, lineHeight = 18.sp,
-                    color = Color.White.copy(alpha = .92f), maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                org.imdtv.iptvtv.ui.ScrollingText(cur?.desc ?: if (cur == null) stringResource(R.string.live_no_guide_info) else "", maxLines = 3, fontSize = 13.sp, lineHeight = 18.sp, color = Color.White.copy(alpha = .92f), modifier = Modifier.padding(top = 4.dp))
             }
             }
         }
@@ -143,7 +139,7 @@ fun PlusGuideScreen(vm: LiveViewModel, nav: @Composable () -> Unit, onFullScreen
             modifier = Modifier.align(Alignment.TopEnd).padding(top = 46.dp, end = 40.dp).size(300.dp, 169.dp).background(Color.Black))
 
         if (rail?.isEmpty() == true) {
-            Text(stringResource(R.string.live_all_hidden), fontSize = 16.sp,
+            Text(stringResource(if (vm.hasChannels.collectAsState().value) R.string.live_all_hidden else R.string.live_no_channels), fontSize = 16.sp,
                 color = Color.White, modifier = Modifier.padding(start = 40.dp, top = 300.dp))
         }
         // The tabs and grid panel run to both sides and the bottom (user, 2026-11-12).

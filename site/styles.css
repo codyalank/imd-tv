@@ -1,4 +1,4 @@
-/* IMD TV — site styles. Look approved 2026-11-14: near-black navy, drifting blue-violet light, left section rail. */
+/* IMD TV — site styles. Celestial Glass look (2 Dec 2026, new logo): the app's deep-to-bright blue gradient, navy glass panels, white focus. */
 @font-face {
   font-family: "Inter";
   src: url("fonts/Inter-Variable.woff2") format("woff2");
@@ -7,18 +7,19 @@
 }
 
 :root {
-  --bg-0: #060a26;
-  --bg-1: #0d1446;
-  --bg-2: #160d52;
-  --text: #f2f4ff;
-  --text-2: rgba(235, 240, 255, .74);
-  --text-3: rgba(235, 240, 255, .55);
-  --kicker: #9fb4ff;
-  --line: rgba(255, 255, 255, .12);
-  --card: rgba(255, 255, 255, .06);
-  --card-hover: rgba(255, 255, 255, .09);
-  --accent-a: #7aa2ff;
-  --accent-b: #c38bff;
+  --bg-0: #0a1753;
+  --bg-1: #1a39a6;
+  --bg-2: #3459ca;
+  --panel: rgba(7, 16, 64, .94);
+  --text: #ffffff;
+  --text-2: rgba(255, 255, 255, .78);
+  --text-3: rgba(255, 255, 255, .62);
+  --kicker: #eef3ff;
+  --line: rgba(238, 243, 255, .16);
+  --card: rgba(7, 16, 64, .55);
+  --card-hover: rgba(7, 16, 64, .75);
+  --accent-a: #eef3ff;
+  --accent-b: #8fb0ff;
   --coffee: #ffd38a;
   --rail-x: 34px;
   --content-left: 220px;
@@ -45,19 +46,18 @@ a { color: inherit; }
 
 /* Background: gradient sky and three slowly drifting lights. */
 .sky { position: fixed; inset: 0; z-index: 0; pointer-events: none;
-  background: radial-gradient(1200px 700px at 85% -10%, #2a1f8f 0%, transparent 60%),
-              linear-gradient(160deg, var(--bg-0), var(--bg-1) 55%, var(--bg-2)); }
+  background: linear-gradient(135deg, var(--bg-0), var(--bg-1) 55%, var(--bg-2)); }
 .blob { position: fixed; border-radius: 50%; filter: blur(110px); opacity: .5; pointer-events: none; z-index: 0;
   animation: drift 20s ease-in-out infinite alternate; }
-.b1 { width: 620px; height: 620px; background: #5a3cf0; top: -160px; right: -140px; }
-.b2 { width: 540px; height: 540px; background: #2f6bff; bottom: -200px; left: -160px; animation-duration: 26s; }
-.b3 { width: 420px; height: 420px; background: #b06bff; top: 40%; left: 45%; opacity: .25; animation-duration: 32s; }
+.b1 { width: 620px; height: 620px; background: #4a74e8; top: -160px; right: -140px; }
+.b2 { width: 540px; height: 540px; background: #0a1753; bottom: -200px; left: -160px; animation-duration: 26s; }
+.b3 { width: 420px; height: 420px; background: #eef3ff; top: 40%; left: 45%; opacity: .1; animation-duration: 32s; }
 @keyframes drift { to { transform: translate(80px, 60px) scale(1.18); } }
 
 /* Header */
 .top { position: fixed; top: 0; left: 0; right: 0; z-index: 20; display: flex; justify-content: space-between; align-items: center;
   padding: 18px 48px; transition: background .4s, backdrop-filter .4s; }
-.top.scrolled { background: rgba(6, 10, 38, .55); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.top.scrolled { background: rgba(7, 16, 64, .7); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
 .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; font-weight: 800; letter-spacing: -.02em; font-size: 20px; }
 .brand img { width: 64px; height: auto; }
 .brand span { background: linear-gradient(90deg, var(--accent-a), var(--accent-b)); -webkit-background-clip: text; background-clip: text; color: transparent; }
@@ -94,7 +94,7 @@ h3 { font-size: 18px; font-weight: 700; letter-spacing: -.01em; margin-bottom: 8
 .btns { display: flex; gap: 14px; margin-top: 36px; flex-wrap: wrap; }
 .btn { padding: 14px 24px; border-radius: 999px; font-weight: 600; font-size: 15px; text-decoration: none; display: inline-flex; align-items: center; gap: 10px; transition: transform .3s, background .3s; }
 .btn:hover { transform: translateY(-2px); }
-.btn.primary { background: #fff; color: #0b1140; }
+.btn.primary { background: var(--accent-a); color: var(--bg-0); }
 .btn.ghost { border: 1px solid rgba(255, 255, 255, .3); color: #fff; }
 .btn.ghost:hover { background: rgba(255, 255, 255, .06); }
 
@@ -111,6 +111,10 @@ h3 { font-size: 18px; font-weight: 700; letter-spacing: -.01em; margin-bottom: 8
 
 /* Story */
 .story { max-width: 760px; }
+/* Beside Why I built it: the first run, adding a playlist (main.js plays it while it's in view). */
+.story-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 56px; align-items: center; }
+.story-video { margin: 0; border-radius: 18px; overflow: hidden; border: 1px solid rgba(255, 255, 255, .14); box-shadow: 0 30px 80px rgba(0, 0, 0, .35); }
+.story-video video { display: block; width: 100%; height: auto; }
 .story p { font-size: 19px; color: var(--text-2); line-height: 1.7; margin-top: 22px; }
 .story p:first-of-type { margin-top: 28px; }
 .story strong { color: #fff; font-weight: 600; }
@@ -122,8 +126,8 @@ h3 { font-size: 18px; font-weight: 700; letter-spacing: -.01em; margin-bottom: 8
 .card:hover { transform: translateY(-4px); background: var(--card-hover); }
 .card p { color: var(--text-2); font-size: 14.5px; line-height: 1.6; }
 .icon { width: 40px; height: 40px; border-radius: 11px; margin-bottom: 16px; display: grid; place-items: center;
-  background: linear-gradient(135deg, rgba(91, 124, 255, .9), rgba(164, 107, 255, .9)); }
-.icon svg { width: 22px; height: 22px; stroke: #fff; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  background: #eef3ff; }
+.icon svg { width: 22px; height: 22px; stroke: var(--bg-0); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Feature rows: text and screenshot side by side, alternating sides */
 .feature { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 56px; align-items: center; margin-top: 80px; }
@@ -145,7 +149,7 @@ h3 { font-size: 18px; font-weight: 700; letter-spacing: -.01em; margin-bottom: 8
   background: rgba(255, 255, 255, .04); transition: transform .5s cubic-bezier(.2, .7, .2, 1); }
 .shot:hover { transform: scale(1.02); }
 .shot img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
-.shot figcaption { position: absolute; left: 12px; bottom: 10px; font-size: 13px; color: #fff; background: rgba(6, 10, 38, .6);
+.shot figcaption { position: absolute; left: 12px; bottom: 10px; font-size: 13px; color: #fff; background: var(--panel);
   backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); padding: 4px 11px; border-radius: 999px; }
 
 /* Theme cards fade between the guide and the categories screen, all in step. */
@@ -156,6 +160,9 @@ h3 { font-size: 18px; font-weight: 700; letter-spacing: -.01em; margin-bottom: 8
 .shot.rotate:has(img:nth-of-type(3)) img:nth-of-type(3) { animation: swap-c 21s ease-in-out infinite; }
 @keyframes swap-b { 0%, 28% { opacity: 0; } 36%, 95% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes swap-c { 0%, 61% { opacity: 0; } 69%, 95% { opacity: 1; } 100% { opacity: 0; } }
+/* Four or more shots: main.js steps through them (.js), one every 7 s. */
+.shot.rotate.js img + img { animation: none !important; opacity: 0; transition: opacity 1s ease-in-out; }
+.shot.rotate.js img.on { opacity: 1; }
 .settings-shots { margin-top: 20px; }
 
 /* Download steps */
@@ -163,7 +170,7 @@ h3 { font-size: 18px; font-weight: 700; letter-spacing: -.01em; margin-bottom: 8
 .install-h { font-size: 22px; color: #fff; margin: 44px 0 0; }
 .install-h + .steps { margin-top: 16px; }
 .steps span { overflow-wrap: anywhere; }
-.steps li { display: flex; gap: 18px; align-items: baseline; padding: 18px 22px; border-radius: 16px; background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .1); color: var(--text-2); }
+.steps li { display: flex; gap: 18px; align-items: baseline; padding: 18px 22px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); color: var(--text-2); }
 .steps li::before { counter-increment: s; content: counter(s); font-weight: 800; font-size: 22px; color: var(--kicker); min-width: 22px; }
 .steps a { color: #fff; }
 code { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; background: rgba(255, 255, 255, .1); padding: 2px 8px; border-radius: 6px; font-size: .92em; }
@@ -192,6 +199,7 @@ footer a:hover { color: #fff; }
 
 /* Narrower screens */
 @media (max-width: 1100px) {
+  .story-row { grid-template-columns: 1fr; } .story-video { max-width: 720px; }
   .intro { grid-template-columns: 1fr; }
   .intro .hero-shot { transform: none; max-width: 720px; }
   .grid, .themes, .more { grid-template-columns: repeat(2, minmax(0, 1fr)); }

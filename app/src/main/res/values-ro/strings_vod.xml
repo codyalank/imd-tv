@@ -118,6 +118,11 @@
     </plurals>
     <string name="vod_rec_status_scheduled">Programat</string>
     <string name="vod_rec_status_recording">Înregistrare · se termină %1$s</string>
+    <string name="vod_rec_status_saving">Se salvează din catch-up · %1$s</string>
+    <string name="vod_rec_resume_q">Descărcarea %1$s a fost întreruptă. Reluați?</string>
+    <string name="vod_rec_resume">Reluați descărcarea</string>
+    <string name="vod_rec_not_now">Nu acum</string>
+    <string name="vod_rec_reason_cant_resume">Oprit — furnizorul nu poate relua această descărcare</string>
     <string name="vod_rec_status_stopped">Oprit</string>
     <string name="vod_rec_status_failed">Eșuat</string>
     <string name="vod_rec_reason_app_closed">Oprit — aplicația a fost închisă</string>
@@ -195,4 +200,7 @@
     <string name="vod_search_no_programmes">Nu s-au găsit programe</string>
     <string name="vod_search_on_now">Acum la TV</string>
     <string name="vod_stremio_no_stream">Niciun flux redabil: add-on-urile acestui titlu oferă doar torrente sau nimic</string>
+    <string name="vod_external_none">Nicio aplicație de pe acest dispozitiv nu poate reda acest conținut</string>
+    <string name="vod_skip_intro">Sari peste intro</string>
+    <string name="vod_next_episode">Episodul următor</string>
 </resources>

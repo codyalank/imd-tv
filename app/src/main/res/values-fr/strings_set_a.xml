@@ -150,6 +150,8 @@
     <string name="set_a_epg_sources_playlist_expl">Ajouter, renommer, décaler ou supprimer les sources de guide de cette playlist</string>
     <string name="set_a_borrow_guide">Emprunter le guide de chaînes similaires</string>
     <string name="set_a_borrow_guide_expl">Une chaîne sans guide utilise celui d\'une chaîne du même nom, p. ex. Sport HEVC utilise Sport</string>
+    <string name="set_a_name_guide">Chaînes d\'événements : nom comme guide</string>
+    <string name="set_a_name_guide_expl">Les chaînes sans guide dont le nom est un événement (« ESPN+ 07: Duke vs UNC 7:00 PM ») affichent ce nom comme programme. Pour toute chaîne : maintenir OK › Options du guide</string>
     <string name="set_a_clear_guide">Effacer les données du guide</string>
     <string name="set_a_clear_guide_confirm">Appuyez de nouveau sur OK — le guide restera vide jusqu\'à la prochaine mise à jour</string>
     <string name="set_a_clear_guide_expl">Supprime les programmes téléchargés et les liens automatiques entre chaînes</string>
@@ -322,4 +324,19 @@
     <string name="set_a_deleting">Suppression…</string>
     <string name="set_a_mark_playing">Marquer la chaîne en cours</string>
     <string name="set_a_mark_playing_expl">Un ▶ devant le nom de la chaîne en cours de lecture, pour la retrouver après avoir fait défiler le guide</string>
+    <string name="set_a_playlist_guide">Nom de la playlist dans le guide</string>
+    <string name="set_a_playlist_guide_expl">Indique à côté de l’horloge de quelle playlist vient le guide</string>
+    <string name="set_a_rail_docked">Catégories toujours à gauche</string>
+    <string name="set_a_rail_docked_expl">Affiche toujours la liste des catégories à côté du guide ; Gauche depuis la première colonne y entre</string>
+    <string name="set_a_playlist_player">Nom de la playlist dans le lecteur</string>
+    <string name="set_a_playlist_player_expl">Indique au-dessus du nom de la chaîne de quelle playlist vient la chaîne en cours</string>
+    <string name="set_a_account">Compte</string>
+    <string name="set_a_account_unavailable">Le fournisseur n’a pas répondu. OK pour réessayer.</string>
+    <string name="set_a_account_expires">Expire le %1$s</string>
+    <string name="set_a_account_no_expiry">Pas de date d’expiration</string>
+    <string name="set_a_account_connections">%1$d connexions utilisées sur %2$d</string>
+    <string name="set_a_time_offset_all">Décalage horaire : tous les guides</string>
+    <string name="set_a_time_offset_all_expl">Applique le même décalage à tous les guides ci-dessous. Une chaîne ayant son propre décalage le garde</string>
+    <string name="set_a_logo_size">Taille du logo de la chaîne</string>
+    <string name="set_a_logo_size_expl">Logo dans l\'en-tête du guide et les infos plein écran. Un en-tête moyen affiche chaque taille un peu plus petite ; un petit reste à Moyen</string>
 </resources>

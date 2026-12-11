@@ -36,8 +36,13 @@ class LogoRepositoryTest {
     @Before fun setUp() { db = inMemoryDb(); server = MockWebServer(); server.start() }
     @After fun tearDown() { db.close(); server.shutdown() }
 
+    private var chosen: Set<String>? = setOf("united-kingdom")
     private fun repo(dir: File = tmp.root) =
-        LogoRepository(db, OkHttpClient(), dir, now = { clock }, treeUrl = server.url("/tree").toString())
+        LogoRepository(db, OkHttpClient(), dir, now = { clock }, treeUrl = server.url("/tree").toString(), tvCountry = { "GB" }, chosen = { chosen })
+
+    /** A folder's own tree: paths relative to it. */
+    private fun folder(vararg files: String) = MockResponse().setBody("""{"tree":[${files.joinToString { """{"path":"$it","type":"blob"}""" }}]}""")
+    private val ukList get() = folder("bbc-one-uk.png", "bbc-one-hd-uk.png", "sky-sports-main-event-uk.png", "hd/sky-sports-main-event-uhd-uk.png", "sky-cinema-hd-uk.png", "sky-news.png")
 
     private suspend fun channel(name: String, country: String? = "GB", builtin: String? = null): Long {
         val p = db.providerDao().all().firstOrNull()?.id ?: db.insertTestProvider()
@@ -51,7 +56,7 @@ class LogoRepositoryTest {
     private suspend fun builtin(p: Long, name: String) = db.channelDao().byProvider(p).single { it.remoteId == name }.builtinLogo
 
     @Test fun refreshBuiltinWritesAndClears() = runTest {
-        server.enqueue(MockResponse().setBody(fixture))
+        server.enqueue(ukList)
         val p = channel("UK: Sky Sports Main Event ᵁᴴᴰ")
         val r = repo()
         assertEquals(1, r.refreshBuiltin(p))
@@ -64,23 +69,23 @@ class LogoRepositoryTest {
     }
 
     @Test fun cacheUsedForAWeek() = runTest {
-        server.enqueue(MockResponse().setBody(fixture)); server.enqueue(MockResponse().setBody(fixture))
+        server.enqueue(ukList); server.enqueue(ukList)
         val r = repo()
-        assertNotNull(r.index()); assertEquals(1, server.requestCount)
+        assertNotNull(r.index(chosen!!)); assertEquals(1, server.requestCount)
         clock += 6 * day
-        assertNotNull(repo().index()); assertEquals(1, server.requestCount)
+        assertNotNull(repo().index(chosen!!)); assertEquals(1, server.requestCount)
         clock += day
-        assertNotNull(repo().index()); assertEquals(2, server.requestCount)
+        assertNotNull(repo().index(chosen!!)); assertEquals(2, server.requestCount)
     }
 
     @Test fun staleCacheUsedOn403() = runTest {
-        server.enqueue(MockResponse().setBody(fixture))
-        repo().index()
+        server.enqueue(ukList)
+        repo().index(chosen!!)
         clock += 8 * day
         server.enqueue(MockResponse().setResponseCode(403).setBody("""{"message":"API rate limit exceeded"}"""))
-        val idx = repo().index()
+        val idx = repo().index(chosen!!)
         assertEquals(2, server.requestCount)
-        assertEquals(10, idx!!.size)
+        assertEquals(6, idx.size)
     }
 
     @Test fun noCacheAndFetchFailsLeavesBuiltinUntouched() = runTest {
@@ -119,8 +124,63 @@ class LogoRepositoryTest {
         assertNull(db.channelDao().get(id)!!.customLogo)
     }
 
-    @Test fun candidatesForGivesUrls() = runTest {
+    @Test fun onlyChosenCountriesAreDownloaded() = runTest {
+        server.enqueue(ukList)
+        repo().index(chosen!!)
+        assertEquals("/tree:countries/united-kingdom?recursive=1", server.takeRequest().path)
+        assertEquals(1, server.requestCount)
+        assertEquals(mapOf("united-kingdom" to 6), repo().counts())
+        chosen = setOf("united-kingdom", "germany")
+        server.enqueue(folder("das-erste-de.png"))
+        repo().index(chosen!!)
+        assertEquals("/tree:countries/germany?recursive=1", server.takeRequest().path)
+    }
+
+    @Test fun manyCountriesAreOneRequest() = runTest {
         server.enqueue(MockResponse().setBody(fixture))
+        assertEquals(10, repo().index(LOGO_FOLDERS.keys).size)
+        assertEquals("/tree?recursive=1", server.takeRequest().path); assertEquals(1, server.requestCount)
+    }
+
+    @Test fun deselectedCountryIsNoLongerUsed() = runTest {
+        server.enqueue(ukList)
+        val p = channel("UK: Sky News")
+        assertEquals(1, repo().refreshBuiltin(p))
+        chosen = emptySet()
+        assertEquals(0, repo().refreshBuiltin(p))
+        assertNull(builtin(p, "UK: Sky News"))
+    }
+
+    @Test fun aFailedListKeepsItsChannelsLogos() = runTest {
+        val p = channel("UK: Sky News", builtin = "countries/united-kingdom/sky-news.png")
+        server.enqueue(MockResponse().setResponseCode(403))
+        assertEquals(0, repo().refreshBuiltin(p))
+        assertEquals("countries/united-kingdom/sky-news.png", builtin(p, "UK: Sky News"))
+    }
+
+    /** Upgrade: one list of every country becomes one per country, as old as it was, and nothing is downloaded. */
+    @Test fun upgradeKeepsTheOldListAndItsCountries() = runTest {
+        File(tmp.root, "tvlogos-paths.txt").apply { writeText(parseTree(fixture).joinToString("\n")); setLastModified(clock - day) }
+        chosen = null
+        val p = channel("Sport", country = null)
+        channel("DE: Das Erste", country = "DE")
+        val r = repo()
+        assertEquals(setOf("united-kingdom", "united-states", "international", "germany"), r.folders())
+        assertEquals(2, r.refreshBuiltin(p))
+        assertEquals("countries/united-states/sport-us.png", builtin(p, "Sport"))
+        assertEquals("countries/germany/das-erste-de.png", builtin(p, "DE: Das Erste"))
+        assertEquals(0, server.requestCount)
+        assertEquals(setOf("united-kingdom", "united-states", "international", "germany"), repo().folders()) // and on the next start
+    }
+
+    @Test fun newInstallIsAutomatic() = runTest {
+        chosen = null
+        channel("DE: Das Erste", country = "DE")
+        assertEquals(setOf("germany", "united-kingdom", "international"), repo().folders())
+    }
+
+    @Test fun candidatesForGivesUrls() = runTest {
+        server.enqueue(ukList)
         val p = channel("UK: Sky News")
         assertEquals(TV_LOGOS_RAW + "countries/united-kingdom/sky-news.png", repo().candidatesFor(db.channelDao().byProvider(p).single()).first())
     }

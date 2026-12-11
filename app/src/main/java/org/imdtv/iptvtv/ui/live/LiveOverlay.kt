@@ -30,6 +30,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,7 +58,7 @@ import org.imdtv.iptvtv.ui.clockTime
 /**
  * Info overlay over live full screen (spec §4.2): now/next, then a row of TV guide, Settings and Restart cards and the
  * channels watched before. Focus starts on TV guide, so OK, OK still opens the guide. Celestial Plus (#2) has a smaller
- * bar and small icon buttons (Settings, TV guide, Restart) set apart by a line. No play/pause: a paused live stream outlives the player's buffer (~50 s), then the provider drops it.
+ * bar and small icon buttons (Settings, TV guide, Restart) set apart by a line. Play/pause only with live pause on (#79): without its buffer the provider drops a paused stream (~50 s).
  */
 @Composable
 fun LiveOverlay(vm: LiveViewModel, onGuide: () -> Unit, onPick: (ChannelEntity) -> Unit, onMenuOpen: (Boolean) -> Unit = {}) {
@@ -76,6 +78,7 @@ fun LiveOverlay(vm: LiveViewModel, onGuide: () -> Unit, onPick: (ChannelEntity) 
     val next = progs.firstOrNull { it.start >= (cur?.stop ?: now) }
     val progress = cur?.let { ((now - it.start).toFloat() / (it.stop - it.start)).coerceIn(0f, 1f) }
 
+    val shift = org.imdtv.iptvtv.ui.shiftNow(vm.player)
     val plus = LocalTheme.current.id == ThemeId.CELESTIAL_PLUS
     val small = true
     val guideFocus = remember { FocusRequester() }
@@ -103,15 +106,13 @@ fun LiveOverlay(vm: LiveViewModel, onGuide: () -> Unit, onPick: (ChannelEntity) 
             val liquid = LocalTheme.current.id == ThemeId.LIQUID_GLASS
             Row(if (liquid) Modifier.padding(horizontal = 36.dp).glass(RoundedCornerShape(14.dp), smoked = true).padding(12.dp)
                 else Modifier.padding(horizontal = 48.dp), verticalAlignment = Alignment.Top) {
-                Box(Modifier.size(84.dp, 60.dp).clip(RoundedCornerShape(4.dp)).background(Color(0x33FFFFFF)), contentAlignment = Alignment.Center) {
-                    ChannelLogo(ch, logoSource, Modifier.fillMaxSize().padding(6.dp), fontSize = 18.sp)
-                }
+                org.imdtv.iptvtv.ui.HeaderLogo(ch, logoSource, 84.dp, 60.dp, fontSize = 18.sp)
                 Spacer(Modifier.width(18.dp))
                 Column(Modifier.weight(1f)) {
                     Text(cur?.title ?: stringResource(R.string.live_no_guide_info), fontSize = 24.sp * org.imdtv.iptvtv.ui.LocalTitleScale.current, fontWeight = FontWeight.SemiBold, color = Color.White,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (cur != null && progress != null) {
+                        if (cur != null && progress != null && !cur.fromName) { // name as guide: its day-long times mean nothing
                             Text("${clockTime(cur.start)} – ${clockTime(cur.stop)}", fontSize = 13.sp, color = Color.White)
                             Box(Modifier.size(if (plus) 200.dp else 120.dp, if (plus) 4.dp else 3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x33FFFFFF))) {
                                 Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(if (plus) LocalTheme.current.colors.focus else Color.White))
@@ -119,9 +120,13 @@ fun LiveOverlay(vm: LiveViewModel, onGuide: () -> Unit, onPick: (ChannelEntity) 
                             Text(stringResource(R.string.live_overlay_min_left, ((cur.stop - now + 59_999) / 60_000).toInt()), fontSize = 13.sp, color = LocalTheme.current.colors.muted)
                         }
                     }
+                    // The playlist on its own line, under the times (above the channel).
+                    if (vm.settings.collectAsState().value.playlistInPlayer) vm.playlistNames.collectAsState().value[ch.providerId]?.let {
+                        Text(it, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp)) }
                     Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         val number = (ch.customNumber ?: ch.number)?.takeIf { org.imdtv.iptvtv.ui.LocalShowNumbers.current }?.let { "$it  " }.orEmpty()
-                        Text(number + ch.displayName(strip), fontSize = 14.sp * org.imdtv.iptvtv.ui.LocalTitleScale.current, fontWeight = FontWeight.Medium, color = Color.White, maxLines = 1)
+                        // Name as guide: the title above is already the channel's name.
+                        if (cur?.fromName != true) Text(number + ch.displayName(strip), fontSize = 14.sp * org.imdtv.iptvtv.ui.LocalTitleScale.current, fontWeight = FontWeight.Medium, color = Color.White, maxLines = 1)
                         if (ch.hasCatchUp) CatchUpClock(Color.White)
                         badges(formats).forEach { b ->
                             Text(b, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
@@ -132,7 +137,7 @@ fun LiveOverlay(vm: LiveViewModel, onGuide: () -> Unit, onPick: (ChannelEntity) 
                         Text(it, fontSize = 13.sp, lineHeight = 18.sp, color = Color(0xFFDDE3F0), maxLines = if (plus) 2 else 3, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(top = 6.dp).fillMaxWidth(.75f))
                     }
-                    next?.let {
+                    next?.takeUnless { it.fromName }?.let {
                         Text(stringResource(R.string.live_overlay_next, clockTime(it.start), it.title), fontSize = 13.sp, color = LocalTheme.current.colors.muted, maxLines = 1,
                             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                     }
@@ -148,7 +153,25 @@ fun LiveOverlay(vm: LiveViewModel, onGuide: () -> Unit, onPick: (ChannelEntity) 
             ) {
                 val settingsMenu = { menus.menu = GuideMenu.Player(ch) }
                 // Only a small cog (user, 26 Nov): subtitles, aspect, record, catch-up, favourites. The guide is Back; Restart is in Catch up.
-                item(key = "settings") { OverlayCog(stringResource(R.string.live_overlay_settings), Modifier.focusRequester(guideFocus), settingsMenu) }
+                item(key = "settings") { OverlayCog(stringResource(R.string.live_overlay_settings), if (shift == null) Modifier.focusRequester(guideFocus) else Modifier, onClick = settingsMenu) }
+                // Live pause (#79): OK, OK pauses.
+                if (shift != null) {
+                    val (paused, behind) = shift
+                    item(key = "back") { ScanCog(stringResource(R.string.live_shift_back), androidx.media3.ui.R.drawable.exo_icon_rewind, -1, vm.player) }
+                    item(key = "pause") { OverlayCog(stringResource(if (paused) R.string.live_shift_play else R.string.live_shift_pause), Modifier.focusRequester(guideFocus),
+                        icon = if (paused) androidx.media3.ui.R.drawable.exo_icon_play else androidx.media3.ui.R.drawable.exo_icon_pause) { vm.player.shiftPause(!paused) } }
+                    item(key = "forward") { ScanCog(stringResource(R.string.live_shift_forward), androidx.media3.ui.R.drawable.exo_icon_fastforward, 1, vm.player) }
+                    item(key = "live") {
+                        val isLive = !paused && behind < org.imdtv.iptvtv.ui.SHIFT_LIVE
+                        OverlayCard({ vm.player.shiftToLive() }, width = 84.dp) { f ->
+                            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(stringResource(R.string.live_badge_live), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                    color = when { isLive -> Color(0xFFFF3B3B); f -> LocalTheme.current.colors.onFocus; else -> Color.White })
+                                if (!isLive) Text(org.imdtv.iptvtv.ui.shiftLabel(behind), fontSize = 11.sp, color = if (f) LocalTheme.current.colors.onFocus else Color.White)
+                            }
+                        }
+                    }
+                }
                 // Small buttons aren't channels: a line sets them apart from the history (#31).
                 if (small && recents.isNotEmpty()) item(key = "line") { Box(Modifier.padding(horizontal = 4.dp, vertical = 12.dp).width(1.dp).fillMaxHeight().background(Color(0x4DFFFFFF))) }
                 items(recents, key = { it.id }) { r ->
@@ -165,11 +188,27 @@ private val ROW_BOTTOM = 24.dp
 
 /** The overlay's settings button: an icon only, [label] for screen readers. */
 @Composable
-private fun OverlayCog(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun OverlayCog(label: String, modifier: Modifier = Modifier, icon: Int = R.drawable.ic_tab_settings, onClick: () -> Unit) {
     OverlayCard(onClick, modifier, width = 56.dp) { f ->
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            androidx.tv.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_tab_settings), label,
+            androidx.tv.material3.Icon(androidx.compose.ui.res.painterResource(icon), label,
                 tint = if (f) LocalTheme.current.colors.onFocus else Color.White, modifier = Modifier.size(26.dp))
+        }
+    }
+}
+
+/** Rewind / fast-forward: OK as the remote's key (held = 2x, pressed = 2x, 3x, 4x); its speed under the icon. A tap = a press. */
+@Composable
+private fun ScanCog(label: String, icon: Int, dir: Int, player: org.imdtv.iptvtv.player.PlayerManager) {
+    val held = remember { org.imdtv.iptvtv.ui.ScanHold() }
+    val speed = player.scan.collectAsState().value.takeIf { it * dir > 0 }
+    OverlayCard({ player.shiftScan(dir) }, Modifier.onPreviewKeyEvent { e ->
+        (e.key == androidx.compose.ui.input.key.Key.DirectionCenter || e.key == androidx.compose.ui.input.key.Key.Enter) && held.key(e, dir, player)
+    }, width = 56.dp) { f ->
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+            androidx.tv.material3.Icon(androidx.compose.ui.res.painterResource(icon), label,
+                tint = if (f) LocalTheme.current.colors.onFocus else Color.White, modifier = Modifier.size(if (speed == null) 26.dp else 20.dp))
+            if (speed != null) Text("${kotlin.math.abs(speed)}x", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (f) LocalTheme.current.colors.onFocus else Color.White)
         }
     }
 }
@@ -187,14 +226,14 @@ private fun OverlayCard(onClick: () -> Unit, modifier: Modifier = Modifier, widt
 private fun RecentCard(ch: ChannelEntity, name: String, cur: GuideProgramme?, focused: Boolean, logoSource: List<LogoKind>) {
     val fg = if (focused) LocalTheme.current.colors.onFocus else Color.White
     Row(Modifier.fillMaxSize().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(48.dp, 34.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x33FFFFFF)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(48.dp, 34.dp), contentAlignment = Alignment.Center) {
             ChannelLogo(ch, logoSource, Modifier.fillMaxSize().padding(3.dp), fontSize = 12.sp)
         }
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
             Text(((ch.customNumber ?: ch.number)?.takeIf { org.imdtv.iptvtv.ui.LocalShowNumbers.current }?.let { "$it  " }.orEmpty()) + name, fontSize = 12.sp * org.imdtv.iptvtv.ui.LocalTitleScale.current, fontWeight = FontWeight.SemiBold,
-                color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(cur?.title ?: stringResource(R.string.live_no_guide_info), fontSize = 11.sp * org.imdtv.iptvtv.ui.LocalTitleScale.current, color = fg.copy(alpha = .75f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                color = fg, maxLines = if (cur?.fromName == true) 2 else 1, overflow = TextOverflow.Ellipsis) // name as guide: the name has the room the title had
+            if (cur?.fromName != true) Text(cur?.title ?: stringResource(R.string.live_no_guide_info), fontSize = 11.sp * org.imdtv.iptvtv.ui.LocalTitleScale.current, color = fg.copy(alpha = .75f), maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }

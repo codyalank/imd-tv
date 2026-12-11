@@ -86,6 +86,9 @@ enum class EpgTextSize(@StringRes val labelRes: Int, val scale: Float) {
     XLARGE(R.string.set_a_size_xlarge, 1.2f), LARGE(R.string.set_a_size_large, 1.1f), MEDIUM(R.string.set_a_size_medium, 1f), SMALL(R.string.set_a_size_small, .88f)
 }
 
+/** Channel logo in the guide header and the info overlay (Appearance › Live TV, #80). */
+enum class LogoSize(@StringRes val labelRes: Int, val scale: Float) { MEDIUM(R.string.set_a_size_medium, 1f), LARGE(R.string.set_a_size_large, 1.35f), XLARGE(R.string.set_a_size_xlarge, 1.8f) }
+
 /** Settings › Channels › Channel display: what the TV guide's channel column shows. */
 enum class GuideChannelDisplay(@StringRes val labelRes: Int) { NAME(R.string.set_a_guide_display_name), LOGO(R.string.set_a_guide_display_logo), BOTH(R.string.set_a_guide_display_both) }
 
@@ -100,7 +103,7 @@ enum class DpadAction(@StringRes val labelRes: Int) {
     CHANNEL_PREV(R.string.set_b_dpad_channel_prev), CHANNEL_NEXT(R.string.set_b_dpad_channel_next),
     WATCHED_BACK(R.string.set_b_dpad_watched_back), WATCHED_FORWARD(R.string.set_b_dpad_watched_forward),
     GUIDE(R.string.live_tv_guide), CATEGORIES(R.string.set_a_page_categories), INFO(R.string.set_b_dpad_info),
-    SETTINGS(R.string.set_b_settings), NOTHING(R.string.set_b_dpad_nothing),
+    SETTINGS(R.string.set_b_settings), MULTI_WATCH(R.string.multi_add), NOTHING(R.string.set_b_dpad_nothing),
 }
 
 /** "LEFT=GUIDE,UP=INFO" → the arrows set; unknown names are skipped, so an old or hand-edited value can't break the keys. */
@@ -153,6 +156,8 @@ data class AppSettings(
     val lastLiveChannelId: Long? = null,
     val matchTvLanguage: Boolean = false,
     val logoOrder: List<LogoKind> = DEFAULT_LOGO_ORDER,
+    /** Open-source logos' countries (tv-logos folders, data.logos.LOGO_FOLDERS); null = Automatic. */
+    val logoCountries: Set<String>? = null,
     val guideOrder: List<GuideKind> = DEFAULT_GUIDE_ORDER,
     val borrowSiblingGuide: Boolean = true,
     val hideHeaderChannels: Boolean = false,
@@ -178,6 +183,19 @@ data class AppSettings(
     val wideGuideNames: Boolean = false,
     /** #57: ▶ before the playing channel's name in the guide. */
     val markPlaying: Boolean = false,
+    /** #105 / #106: the playlist's name in the player overlay / the guide's header (off by default). */
+    val playlistInPlayer: Boolean = false,
+    val playlistInGuide: Boolean = false,
+    /** #101: Celestial Glass / Liquid Glass keep the category list on the left of the guide (off by default). */
+    val railDocked: Boolean = false,
+    /** Series: the next episode starts when one ends (#71); the Next episode button counts down to it. */
+    val autoplayNext: Boolean = true,
+    /** Live pause (#79): minutes of the channel watched kept on disk; 0 = off. */
+    val timeshiftMinutes: Int = 0,
+    /** Multi-Watch as picture in picture (#81); off = tiles. */
+    val multiPip: Boolean = false,
+    /** Movies and series open in another video player app (#77). */
+    val externalPlayer: Boolean = false,
     /** Movies and series start with subtitles in [subtitleLanguage] when the file has that language. */
     val subtitlesOn: Boolean = false,
     /** ISO 639-1 code; null = the TV's language. */
@@ -209,6 +227,8 @@ data class AppSettings(
     val holdBackOther: Boolean = true,
     /** Minutes without a key press in the live TV guide before the playing channel goes full screen; 0 = never. */
     val guideTimeoutMin: Int = 0,
+    /** Seconds a long programme description waits at each end before it scrolls. */
+    val descScrollSec: Int = 3,
     /** Sort by for Favourites (categories keep theirs in the database); null = not picked yet (see ChannelSort). */
     val favouritesSortBy: org.imdtv.iptvtv.data.db.SortBy? = null,
     val showChannelNumbers: Boolean = true,
@@ -225,6 +245,7 @@ data class AppSettings(
     val titleSize: TitleSize = TitleSize.LARGE,
     val vodTitleSize: TitleSize = TitleSize.LARGE,
     val epgTextSize: EpgTextSize = EpgTextSize.MEDIUM,
+    val logoSize: LogoSize = LogoSize.MEDIUM,
     val guideDisplay: GuideChannelDisplay = GuideChannelDisplay.NAME,
     val vodSort: VodSort = VodSort.PLAYLIST,
     /** Parental controls (App behaviour); [parentalPin] and [parentalWord] are hashes (Pin.hash), never the PIN itself. */
@@ -245,6 +266,22 @@ data class AppSettings(
     val playlistUpdateHours: Int = 24,
     /** SportsHub (#26): its tab after Recordings; nothing is fetched until the screen opens. */
     val sportsTab: Boolean = true,
+    /** SportsHub › Spoiler-free (#90): scores, results and match events hidden. */
+    val spoilerFree: Boolean = false,
+    /** SportsHub › Game reminders (#96): a popup before a followed team's game; ESPN is then asked while the app is open. */
+    val sportsReminders: Boolean = false,
+    /** Playback › Match frame rate (#100): full screen asks the TV for a mode at the stream's rate (25 fps → 50 Hz). */
+    val matchFrameRate: Boolean = false,
+    /** Playback › OK opens full screen (#97): one OK on a channel goes full screen, no preview first. */
+    val okFullScreen: Boolean = false,
+    /** App behaviour › home screen (#67): the TV's Play Next row shows the last channel / movies and series part-way. */
+    val homeLive: Boolean = true,
+    val homeVod: Boolean = true,
+    /** TV guide › Event channels: name as guide (off by default); and the channels set to it by hand ("providerId:remoteId"). */
+    val nameGuideAuto: Boolean = false,
+    val nameGuideChannels: Set<String> = emptySet(),
+    /** Movies & Series › Show Movies & Series tabs (#95): off for live-TV-only use. */
+    val vodTabs: Boolean = true,
     /** Sport keys (data.sports.Sport.key) Change sport cycles through. */
     val sports: Set<String> = org.imdtv.iptvtv.data.sports.Sport.entries.map { it.key }.toSet(),
     /** The sport SportsHub shows. */
@@ -295,8 +332,8 @@ data class AppSettings(
     /** Appearance › Reset: every Appearance setting (all themes' looks too) back to its default. */
     fun resetAppearance() = AppSettings().let { d ->
         copy(theme = d.theme, themeColour = d.themeColour, themeDark = d.themeDark, guideRows = d.guideRows, headerSize = d.headerSize,
-            previewFade = d.previewFade, themeLooks = emptyMap(), multiLineGuide = d.multiLineGuide, wideGuideNames = d.wideGuideNames, markPlaying = d.markPlaying, showDateTime = d.showDateTime,
-            showDate = d.showDate, clock24h = d.clock24h, playerClock = d.playerClock, epgTextSize = d.epgTextSize)
+            previewFade = d.previewFade, themeLooks = emptyMap(), multiLineGuide = d.multiLineGuide, wideGuideNames = d.wideGuideNames, markPlaying = d.markPlaying, playlistInPlayer = d.playlistInPlayer, playlistInGuide = d.playlistInGuide, railDocked = d.railDocked, showDateTime = d.showDateTime,
+            showDate = d.showDate, clock24h = d.clock24h, playerClock = d.playerClock, epgTextSize = d.epgTextSize, logoSize = d.logoSize)
     }
 
     fun clamped() = copy(

@@ -102,7 +102,7 @@ class AppContainer(context: Context) {
     val background = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
     /** tv-logos list, packs in `<providerId>/` and hand-picked logos in `custom/` share this folder. */
     private val logoDir by lazy { java.io.File(appContext.filesDir, "logos") }
-    val logos: LogoRepository by lazy { LogoRepository(db, http, logoDir) }
+    val logos: LogoRepository by lazy { LogoRepository(db, http, logoDir, tvCountry = { org.imdtv.iptvtv.data.catalogue.tvCountry() }, chosen = { settings.settings.first().logoCountries }) }
     val logoPack: LogoPackRepository by lazy { LogoPackRepository(db, logoDir) }
     val settings: SettingsRepository by lazy { SettingsRepository(prefs) }
     val parental by lazy { org.imdtv.iptvtv.data.parental.ParentalGate(settings) }
@@ -112,9 +112,11 @@ class AppContainer(context: Context) {
         // The TV language's countries (user, 2026-11-11): English → UK, US, CA, AU, IE, NZ (~22 MB), not every shown country (~32 MB).
         EpgShareSources(db, countries = { countriesOfLanguage(tvLanguage()) }) { url ->
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                http.newCall(okhttp3.Request.Builder().url(url).build()).execute().use { r ->
-                    if (!r.isSuccessful) throw java.io.IOException("epgshare01: HTTP ${r.code}")
-                    r.body!!.string()
+                org.imdtv.iptvtv.data.epg.retryNetwork(url) {
+                    http.newCall(okhttp3.Request.Builder().url(url).build()).execute().use { r ->
+                        if (!r.isSuccessful) throw java.io.IOException("epgshare01: HTTP ${r.code}")
+                        r.body!!.string()
+                    }
                 }
             }
         }
@@ -138,6 +140,8 @@ class AppContainer(context: Context) {
 
     private val player = lazy {
         PlayerManager(appContext).also { p ->
+            // Live pause files a killed app left behind.
+            java.io.File(appContext.cacheDir, "timeshift").listFiles()?.let { old -> Thread { old.forEach { it.deleteRecursively() } }.start() }
             p.guard = { retry -> recordings.blocksWatching { main.post(retry) } }
             p.resolveLink = stalkerLinks::resolve
             p.smbSettings = { smbSettings(kotlinx.coroutines.runBlocking { settings.settings.first() }) } // on the player's loader thread
@@ -147,6 +151,24 @@ class AppContainer(context: Context) {
     val playerManager: PlayerManager by player
     /** First access on the main thread, like the player (first played movie or episode). */
     val watchProgress by lazy { org.imdtv.iptvtv.player.WatchProgress(playerManager, db.progressDao(), background) { providerRepository.reportProgress(it) } }
+
+    /** Catch-up links for [start]–[stop] on [ch], best first (empty = none). M3U uses the channel's catchup-source; Xtream (or an M3U
+     *  marked xc) asks in the server's time zone (the TV's when it doesn't say), on the panel's own clock. Its archive is indexed by its
+     *  own guide, so when that guide needs an offset (-60: an hour ahead, a UK provider 7 Dec), the programme is asked for at its time
+     *  on that guide; otherwise catch-up played the hour before. */
+    suspend fun catchUpLinks(prov: ProviderEntity, ch: org.imdtv.iptvtv.data.db.ChannelEntity, start: Long, stop: Long): List<String> {
+        if (prov.type == org.imdtv.iptvtv.data.db.ProviderType.M3U) {
+            org.imdtv.iptvtv.data.source.m3uCatchUpUrl(ch.streamUrl, ch.catchupSource, start, stop, System.currentTimeMillis())?.let { return listOf(it) }
+            if (ch.catchupSource?.substringBefore('|') != "xc") return emptyList()
+        }
+        val zone = (sourceFor(prov) as? XtreamSource)?.serverTimeZone() ?: java.util.TimeZone.getDefault()
+        val shift = -(db.epgDao().sources(prov.id).firstOrNull { it.origin == org.imdtv.iptvtv.data.db.ORIGIN_PLAYLIST }?.offsetMinutes ?: 0) * 60_000L
+        if (shift != 0L) android.util.Log.i("CatchUp", "on the panel's clock: ${shift / 60_000} min")
+        return org.imdtv.iptvtv.data.source.catchUpUrls(ch.streamUrl, start + shift, stop + shift, zone)
+    }
+
+    /** #67: keeps the TV home screen's Play Next row up to date; started on first use. */
+    val watchNext by lazy { org.imdtv.iptvtv.home.WatchNext(appContext, db, settings.settings, providerRepository.activeProviderId).also { it.start(background) } }
 
     /** The player is showing a provider stream (read from any thread; false before the player exists). */
     fun isWatching(): Boolean = player.isInitialized() && playerManager.playingUrl.value?.let { !org.imdtv.iptvtv.recording.isRecordingLocation(it) } == true

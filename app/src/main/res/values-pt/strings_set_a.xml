@@ -150,6 +150,8 @@
     <string name="set_a_epg_sources_playlist_expl">Adicionar, renomear, desfasar ou remover as fontes de guia desta lista de reprodução</string>
     <string name="set_a_borrow_guide">Aproveitar guia de canais semelhantes</string>
     <string name="set_a_borrow_guide_expl">Um canal sem guia usa um com o mesmo nome, por exemplo, Sport HEVC usa Sport</string>
+    <string name="set_a_name_guide">Canais de eventos: nome como guia</string>
+    <string name="set_a_name_guide_expl">Canais sem guia cujo nome é um evento («ESPN+ 07: Duke vs UNC 7:00 PM») mostram esse nome como programa. Qualquer canal: manter OK › Opções do guia</string>
     <string name="set_a_clear_guide">Limpar dados do guia</string>
     <string name="set_a_clear_guide_confirm">Prima OK novamente — o guia fica vazio até à próxima atualização</string>
     <string name="set_a_clear_guide_expl">Remover programas transferidos e ligações automáticas de canais</string>
@@ -322,4 +324,19 @@
     <string name="set_a_deleting">A eliminar…</string>
     <string name="set_a_mark_playing">Marcar o canal em reprodução</string>
     <string name="set_a_mark_playing_expl">Um ▶ antes do nome do canal em reprodução, para o encontrar de novo depois de percorrer o guia</string>
+    <string name="set_a_playlist_guide">Nome da lista no guia</string>
+    <string name="set_a_playlist_guide_expl">Mostra junto ao relógio de que lista é o guia</string>
+    <string name="set_a_rail_docked">Categorias sempre à esquerda</string>
+    <string name="set_a_rail_docked_expl">Mostra sempre a lista de categorias ao lado do guia; Esquerda a partir da primeira coluna entra nela</string>
+    <string name="set_a_playlist_player">Nome da lista no leitor</string>
+    <string name="set_a_playlist_player_expl">Mostra acima do nome do canal de que lista é o canal em reprodução</string>
+    <string name="set_a_account">Conta</string>
+    <string name="set_a_account_unavailable">O fornecedor não respondeu. OK tenta novamente.</string>
+    <string name="set_a_account_expires">Expira em %1$s</string>
+    <string name="set_a_account_no_expiry">Sem data de expiração</string>
+    <string name="set_a_account_connections">%1$d de %2$d ligações em uso</string>
+    <string name="set_a_time_offset_all">Desvio horário: todos os guias</string>
+    <string name="set_a_time_offset_all_expl">Define o mesmo desvio para todos os guias abaixo. Um canal com desvio próprio mantém-no</string>
+    <string name="set_a_logo_size">Tamanho do logótipo do canal</string>
+    <string name="set_a_logo_size_expl">Logótipo no cabeçalho do guia e nas informações em ecrã inteiro. Um cabeçalho médio mostra cada tamanho um pouco menor; um pequeno fica em Médio</string>
 </resources>

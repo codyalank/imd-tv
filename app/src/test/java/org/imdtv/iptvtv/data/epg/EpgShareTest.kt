@@ -121,4 +121,21 @@ class EpgShareTest {
         EpgShareSources(db) { fixture }.sync(p)
         assertEquals(listOf("http://own/epg.xml"), db.epgDao().sources(p).map { it.url })
     }
+
+    @Test fun aPageWithNoFilesKeepsTheGuidesAndTheirOffsets() = runTest {
+        val p = db.insertTestProvider()
+        val share = { page: String -> EpgShareSources(db, countries = { setOf("GB") }) { page } }
+        share(fixture).sync(p)
+        db.epgDao().setOffsetAll(p, -60)
+        assertTrue(runCatching { share("<html>Checking your browser</html>").sync(p) }.exceptionOrNull() is IOException)
+        assertEquals(listOf(-60, -60), db.epgDao().sources(p).map { it.offsetMinutes })
+    }
+
+    @Test fun networkFailuresAreRetriedButNotHttpErrors() = runTest {
+        var n = 0
+        assertEquals("ok", retryNetwork("x") { if (++n < 3) throw java.net.ConnectException("no") else "ok" })
+        n = 0
+        assertTrue(runCatching { retryNetwork<String>("x") { n++; throw IOException("HTTP 403") } }.isFailure)
+        assertEquals(1, n)
+    }
 }

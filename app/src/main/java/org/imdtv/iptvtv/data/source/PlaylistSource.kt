@@ -34,6 +34,9 @@ interface PlaylistSource {
     /** Media servers: tell the server where this title was left (Continue watching both ways). Others: nothing. */
     suspend fun reportProgress(p: ProgressReport) {}
 
+    /** Media servers (#71): where episode [id]'s intro is, in ms; null = the server has none marked. */
+    suspend fun intro(id: String): LongRange? = null
+
     /** Media servers: subtitle files kept beside movie/episode [id] (not inside the video), for the player to side-load. */
     suspend fun subtitles(id: String): List<SideSubtitle> = emptyList()
 }
