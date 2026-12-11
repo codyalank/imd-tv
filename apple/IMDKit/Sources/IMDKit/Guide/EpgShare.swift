@@ -52,10 +52,13 @@ public struct EpgShareSources: Sendable {
         }
     }
 
-    /// Returns the number of epgshare01 sources kept. A failed fetch throws and changes nothing.
+    /// Returns the number of epgshare01 sources kept. A failed fetch (or a page listing no files) throws and changes nothing.
     @discardableResult
     public func sync(provider: String, countries: [String?]) async throws -> Int {
         let index = parseEpgShareIndex(try await fetch(EPGSHARE_BASE))
+        // Answered with some other page (a block or error page sent as 200): that must not remove every open-source guide
+        // and its offset (upstream 6a3ae12).
+        if index.isEmpty { throw SourceError(.badResponse, "epgshare01: no guide files listed") }
         let codes = Set(countries.compactMap(epgShareCode)).sorted()
         let wanted = codes.flatMap { index[$0] ?? [] }.map { EPGSHARE_BASE + $0 }
         try store.db.transaction {

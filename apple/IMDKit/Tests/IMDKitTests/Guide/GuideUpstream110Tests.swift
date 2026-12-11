@@ -187,6 +187,13 @@ final class EpgImporterUpstream110Tests: XCTestCase {
         XCTAssertTrue(StubProtocol.requests.isEmpty)
     }
 
+    /// An error or block page sent as 200 lists no files: it must not remove the open-source guides.
+    func testEpgShareOddPageChangesNothing() async throws {
+        let kept = try store.addSource(provider: "p", url: EPGSHARE_BASE + "epg_ripper_UK1.xml.gz", priority: 0, origin: EpgSource.originEpgShare)
+        do { try await EpgShareSources(store: store) { _ in "<html>Blocked</html>" }.sync(provider: "p", countries: ["GB"]); XCTFail() } catch {}
+        XCTAssertEqual([kept.id], try store.sources(provider: "p").map(\.id))
+    }
+
     func testGuideAskedForFreshWithThePlaylistsAgentOnItsOwnServer() async throws {
         let src = try store.addSource(provider: "p", url: "http://panel:8080/xmltv.php", priority: 0)
         bodies = [fixture("xmltv/guide.xml")]
