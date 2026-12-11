@@ -80,7 +80,7 @@ struct LiveGuideScreen: View {
                 }
             }
             .padding(.leading, gridStart.dp).padding(.top, (gridTop - 18).dp)
-            GuideGrid(vm: vm, style: st, rows: rows, gridFocused: !state.menuFocused && !vm.railOpen && !Menus.shared.isOpen, width: 960 - 24 - gridStart)
+            GuideGrid(vm: vm, style: st, rows: rows, gridFocused: !state.menuFocused && !vm.railOpen && !Menus.shared.isOpen, width: 960 - gridStart)
                 .padding(.leading, gridStart.dp).padding(.top, gridTop.dp)
             if docked {
                 CategoryRail(vm: vm, index: vm.railOpen ? railIndex : -1, movingKey: railMove?.key, docked: true)

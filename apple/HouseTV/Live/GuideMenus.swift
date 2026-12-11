@@ -128,7 +128,9 @@ struct GuideMenus {
         let cur = offset(ch)
         let items = [MenuSpec.Item(label: (cur == nil ? "✓  " : "     ") + S.s("live_menu_use_guide_offset")) { setOffset(ch, nil) }]
             + steps.map { v in MenuSpec.Item(label: (cur == v ? "✓  " : "     ") + formatOffset(v)) { setOffset(ch, v) } }
-        menus.push(MenuSpec(title: S.s("live_menu_epg_offset_title", ch.name), items: items, focus: (steps.firstIndex(of: cur ?? 0) ?? 24) + 1))
+        // On the current value, else Use guide offset: OK on 0:00 pinned the channel to 0, so the guide's offset no longer
+        // reached it (upstream 6a3ae12).
+        menus.push(MenuSpec(title: S.s("live_menu_epg_offset_title", ch.name), items: items, focus: cur.map { (steps.firstIndex(of: $0) ?? -1) + 1 } ?? 0))
     }
 
     private func setOffset(_ ch: LiveChannel, _ v: Int?) {
