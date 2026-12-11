@@ -28,6 +28,7 @@ struct GuideMenus {
             items.append(.init(label: S.s("live_menu_remove_from_group", g.name)) { vm.removeFromGroup(ch, g.id); close() })
         }
         if app.houseOn { items.append(.init(label: S.s("live_menu_watch_on_house")) { close(); app.watchOnHouse(ch, vm: vm, state: state) }) }
+        if ch.hasCatchUp { items.append(.init(label: S.s("live_menu_catchup"), more: true) { catchUp(ch) }) }
         items.append(.init(label: S.s("live_menu_guide_options"), more: true) { guideOptions(ch) })
         items.append(.init(label: S.s("live_menu_merge_options"), more: true) { mergeOptions(ch) })
         items.append(.init(label: S.s("live_menu_change_logo"), more: true) { logo(ch) })
@@ -37,7 +38,7 @@ struct GuideMenus {
             items.append(.init(label: S.s(own ? "live_menu_parental_off" : "live_menu_parental_on")) { vm.setChannelLock(ch, !own); close() })
         }
         // Picks the channel up in place: arrows carry it, OK drops, Back cancels.
-        if let e = entry, e != .recent {
+        if let e = entry, e != .recent, e != .catchUp {
             items.append(.init(label: S.s("live_menu_move")) {
                 if vm.sortOf(e) == .MANUAL { close(); startMove(ch) } else { toManual(e) { startMove(ch) } }
             })
@@ -51,6 +52,22 @@ struct GuideMenus {
         })
         items.append(.init(label: S.s("live_menu_hide")) { vm.hide(ch); close() })
         menus.show(MenuSpec(title: ch.name, items: items))
+    }
+
+    /// Catch-up on a channel: its programmes still in the archive, the one on now included (#98), newest first.
+    func catchUp(_ ch: LiveChannel) {
+        var spec = MenuSpec(title: S.s("live_menu_catchup_on", ch.name), items: [.init(label: S.s("live_looking"), enabled: false) {}])
+        let id = spec.id
+        menus.push(spec)
+        Task {
+            let progs = await vm.catchUpProgrammes(ch)
+            let today = dayDate(nowMs())
+            spec.items = progs.isEmpty ? [.init(label: S.s("live_menu_no_past")) { close() }] : progs.map { p in
+                let day = dayDate(p.start) == today ? "" : dayDate(p.start) + " "
+                return MenuSpec.Item(label: "\(day)\(clockTime(p.start))  \(p.title)") { close(); vm.playCatchUp(ch, p) }
+            }
+            menus.replace(id, with: spec)
+        }
     }
 
     private func startMove(_ ch: LiveChannel) {
@@ -100,6 +117,8 @@ struct GuideMenus {
         menus.push(MenuSpec(title: S.s("live_menu_guide_options_title", ch.name), items: [
             .init(label: S.s("live_menu_use_guide_from"), more: true) { guidePicker(ch, query: "") },
             .init(label: S.s("live_menu_epg_offset", offset(ch).map(formatOffset) ?? S.s("live_from_the_guide")), more: true) { epgOffset(ch) },
+            // Name as guide for this channel (upstream d944150); no padding when off: it lined up off the other rows.
+            .init(label: (vm.usesNameGuide(ch) ? "✓  " : "") + S.s("live_menu_name_guide")) { vm.toggleNameGuide(ch); close() },
         ]))
     }
 
@@ -243,6 +262,7 @@ struct GuideMenus {
                 .init(label: S.s("live_menu_move")) { close(); onMove(RailMove(key: e.key, start: at, at: at)) },
                 .init(label: S.s("live_menu_hide")) { vm.hideCategory(c); close(); onHide() },
                 .init(label: S.s("live_menu_sort_by"), more: true) { sort(e) },
+                .init(label: S.s("live_menu_copy_to"), more: true) { copyTo(c) },
             ]
             if app.settings.parentalOn {
                 let on = vm.categoryLocked(c)
@@ -256,8 +276,22 @@ struct GuideMenus {
             ]))
         case .favourites:
             menus.show(MenuSpec(title: e.title, items: [.init(label: S.s("live_menu_sort_by"), more: true) { sort(e) }]))
-        case .recent: break
+        case .recent, .catchUp: break
         }
+    }
+
+    /// #104 Copy channels to: every channel of `c`, in its order, into one of your categories or a new one.
+    private func copyTo(_ c: IMDKit.Category) {
+        let name = c.name.isEmpty ? S.s("live_uncategorised") : c.name
+        let items = vm.groups.map { g in MenuSpec.Item(label: g.name) { vm.copyCategory(c, to: g.id); close() } }
+            + [.init(label: S.s("live_menu_new_category_item")) {
+                close()
+                Task {
+                    if let n = await Remote.shared.editText(c.name, title: S.s("live_menu_new_category") + " — " + S.s("live_menu_category_name")),
+                       !n.trimmingCharacters(in: .whitespaces).isEmpty { vm.copyCategory(c, to: nil, newName: n.trimmingCharacters(in: .whitespaces)) }
+                }
+            }]
+        menus.push(MenuSpec(title: S.s("live_menu_copy_to_title", name), items: items))
     }
 
     /// Sort by (issue #9): Playlist, A–Z and Manual switches (exactly one on) and Sort A–Z once. Leaving Manual replaces

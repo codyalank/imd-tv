@@ -5,6 +5,8 @@ import IMDKit
 /// A programme as the guide shows it (data/repo GuideProgramme).
 struct GuideProgramme: Equatable, Hashable {
     var start: Int64; var stop: Int64; var title: String; var desc: String?; var episode: String? = nil; var ageRating: Int? = nil
+    /// Made from the channel's name (name as guide): no real times or description to show (upstream d8d87b5).
+    var fromName = false
 }
 
 /// Where the guide gets programmes from (the EPG store); keyed by channel remoteId.
@@ -40,16 +42,19 @@ var catchUpOn = true
 /// One entry of the category rail (data/repo RailEntry).
 enum RailEntry: Equatable, Hashable {
     case favourites, recent
+    /// Every channel with catch-up (#75), whatever its category.
+    case catchUp
     case provider(IMDKit.Category)
     /// One of your categories.
     case group(ChannelGroup)
     var key: String {
-        switch self { case .favourites: "fav"; case .recent: "recent"; case .provider(let c): "c" + c.remoteId; case .group(let g): "g" + g.id }
+        switch self { case .favourites: "fav"; case .recent: "recent"; case .catchUp: "catchup"; case .provider(let c): "c" + c.remoteId; case .group(let g): "g" + g.id }
     }
     var title: String {
         switch self {
         case .favourites: S.s("live_rail_favourites")
         case .recent: S.s("live_rail_recent")
+        case .catchUp: S.s("live_menu_catchup")
         case .provider(let c): c.name.isEmpty ? S.s("live_uncategorised") : c.name
         case .group(let g): g.name
         }
@@ -245,6 +250,9 @@ final class LiveModel: ObservableObject {
         return v
     }
 
+    /// False when the playlist has no live channels at all, hidden ones included: then "all categories hidden" would be wrong (#113).
+    var hasChannels: Bool { !(catalogue()?.byId.isEmpty ?? true) }
+
     /// The automatic merges in use (for the merge menus' unmerge bookkeeping).
     private func autoMergesNow() -> [String: String] { _ = catalogue(); return autoCache?.merges ?? [:] }
 
@@ -276,6 +284,13 @@ final class LiveModel: ObservableObject {
         user.favourites(of: pid).compactMap { v.byId[$0] }.filter(v.isShown)
     }
 
+    /// The Catch-up tab: channels in a hidden category stay when they're in Favourites or your own categories.
+    private func catchUpList(_ v: LiveCatalogueView, _ pid: String) -> [Channel] {
+        let e = edits.edits(pid)
+        let kept = Set(user.favourites(of: pid)).union(e.groups.flatMap(\.channels))
+        return v.catchUpChannels(kept: kept, number: e.number)
+    }
+
     private func groupChannels(_ g: ChannelGroup, _ v: LiveCatalogueView) -> [Channel] {
         g.channels.compactMap { v.byId[$0] }.filter(v.isShown)
     }
@@ -297,6 +312,7 @@ final class LiveModel: ObservableObject {
         groupsAt(.TOP)
         items.append(RailItem(entry: .favourites, count: favouriteChannels(v, p.id).count))
         if app.settings.showRecent { items.append(RailItem(entry: .recent, count: recents.count)) }
+        if app.settings.catchUpOn { items.append(RailItem(entry: .catchUp, count: catchUpList(v, p.id).count)) }
         groupsAt(.NORMAL)
         items += v.visibleCategories.map { RailItem(entry: .provider(cleaned($0)), count: v.shown(in: $0.remoteId).count) }
         groupsAt(.BOTTOM)
@@ -305,7 +321,8 @@ final class LiveModel: ObservableObject {
         let saved = app.settings.lastLiveEntryKey
         let lastCat = focused?.ch.categoryRemoteId
         entry = entries.first { $0.key == entry?.key } ?? entries.first { $0.key == saved }
-            ?? entries.first { $0.category?.remoteId == lastCat } ?? entries.first
+            ?? entries.first { $0.category?.remoteId == lastCat }
+            ?? entries.first { $0 != .catchUp } ?? entries.first // the guide still opens on a category, not on Catch-up
         loadChannels()
         loadRecentProgrammes()
     }
@@ -315,7 +332,7 @@ final class LiveModel: ObservableObject {
         guard let p = app.current?.id else { return .PLAYLIST }
         switch e {
         case .favourites: return app.settings.favouritesSortBy ?? .PLAYLIST
-        case .recent: return .MANUAL
+        case .recent, .catchUp: return .MANUAL
         case .provider(let c): return edits.edits(p).sortBy(category: c.remoteId)
         case .group(let g): return edits.edits(p).groups.first { $0.id == g.id }?.sortBy ?? .PLAYLIST
         }
@@ -326,6 +343,7 @@ final class LiveModel: ObservableObject {
         switch e {
         case .favourites: return favouriteChannels(v, pid)
         case .recent: return recents.map(\.ch)
+        case .catchUp: return catchUpList(v, pid)
         case .provider(let c): return v.shown(in: c.remoteId)
         case .group(let g): return edits.edits(pid).groups.first { $0.id == g.id }.map { groupChannels($0, v) } ?? []
         }
@@ -369,7 +387,7 @@ final class LiveModel: ObservableObject {
         let from = min(w, nowMs()) - (inPast ? 6 * 3_600_000 : 0)
         loadTask?.cancel()
         loadTask = Task {
-            let m = await guide.programmes(provider: p, channels: list, from: from, to: w + Self.WINDOW)
+            let m = await programmes(provider: p, channels: list, from: from, to: w + Self.WINDOW)
             if Task.isCancelled { return }
             var out: [String: [GuideProgramme]] = [:]
             for (rid, v) in m { out[UserStore.key(p, rid)] = v }
@@ -377,11 +395,32 @@ final class LiveModel: ObservableObject {
         }
     }
 
+    /// The guide's programmes, plus name as guide for channels with nothing in the window (upstream d944150, e5c4e28):
+    /// set by hand (Guide options), or with TV guide › Event channels on, those whose name looks like an event.
+    private func programmes(provider p: String, channels list: [Channel], from: Int64, to: Int64) async -> [String: [GuideProgramme]] {
+        var m = await guide.programmes(provider: p, channels: list, from: from, to: to)
+        let s = app.settings
+        guard s.nameGuideAuto || !s.nameGuideChannels.isEmpty else { return m }
+        for c in list where (m[c.remoteId] ?? []).isEmpty {
+            guard let title = nameGuide(s, provider: p, remoteId: c.remoteId, name: liveChannel(p, c).name) else { continue }
+            m[c.remoteId] = nameGuideDays(title, from: from, to: to).map { GuideProgramme(start: $0.start, stop: $0.stop, title: title, desc: nil, fromName: true) }
+        }
+        return m
+    }
+
+    /// Guide options › Use channel name as guide, for this channel.
+    func toggleNameGuide(_ ch: LiveChannel) {
+        let k = nameGuideKey(provider: ch.provider, remoteId: ch.ch.remoteId)
+        app.updateSettings { if $0.nameGuideChannels.contains(k) { $0.nameGuideChannels.remove(k) } else { $0.nameGuideChannels.insert(k) } }
+        reloadProgrammes(); loadRecentProgrammes()
+    }
+    func usesNameGuide(_ ch: LiveChannel) -> Bool { app.settings.nameGuideChannels.contains(nameGuideKey(provider: ch.provider, remoteId: ch.ch.remoteId)) }
+
     private func loadRecentProgrammes() {
         guard let p = providerId else { return }
         let list = recents.map(\.ch); let n = nowMs()
         Task {
-            let m = await guide.programmes(provider: p, channels: list, from: n, to: n + 12 * 3_600_000)
+            let m = await programmes(provider: p, channels: list, from: n, to: n + 12 * 3_600_000)
             var out: [String: [GuideProgramme]] = [:]
             for (rid, v) in m { out[UserStore.key(p, rid)] = v }
             self.recentProgrammes = out
@@ -407,7 +446,8 @@ final class LiveModel: ObservableObject {
 
     func enterPast(_ ch: LiveChannel, _ windowMin: Int) {
         Task {
-            guard let p = await catchUpProgrammes(ch).first else { return }
+            let n = nowMs()
+            guard let p = await catchUpProgrammes(ch).first(where: { $0.stop <= n }) else { return }
             inPast = true
             _ = showCursor(p.start, windowMin)
         }
@@ -429,11 +469,54 @@ final class LiveModel: ObservableObject {
         return true
     }
 
+    /// `ch`'s programmes still in its catch-up window, the one on now included (#98), newest first.
     func catchUpProgrammes(_ ch: LiveChannel) async -> [GuideProgramme] {
         guard let days = ch.ch.archiveDays, catchUpOn else { return [] }
         let n = nowMs()
         let m = await guide.programmes(provider: ch.provider, channels: [ch.ch], from: n - Int64(days) * Self.DAY, to: n)
-        return (m[ch.ch.remoteId] ?? []).filter { $0.stop <= n }.sorted { $0.start > $1.start }
+        return (m[ch.ch.remoteId] ?? []).filter { $0.start <= n }.sorted { $0.start > $1.start }
+    }
+
+    /// Opens a catch-up programme full screen with the movie controls (set by the app's root: `title`).
+    var openCatchUp: (String) -> Void = { _ in }
+    /// The catch-up playing: its other link, tried when the first fails (Xtream's timeshift.php form).
+    private var catchUpFallback: StreamRequest?
+    /// Xtream server zones, asked once a session.
+    private var zones: [String: TimeZone] = [:]
+
+    /// Plays programme `p` of `ch` from its archive, `startMs` into it. A programme still on air keeps its full length: the
+    /// stream ends at now.
+    func playCatchUp(_ ch: LiveChannel, _ p: GuideProgramme, startMs: Int64 = 0) {
+        previewTask?.cancel()
+        previewTask = Task {
+            let s = app.settings
+            if !(await ParentalGate.shared.allow(parentalLocked(s, locked: ch.locked, age: p.ageRating), key: "c\(ch.id)@\(p.start)", until: p.stop, ask: true)) { return }
+            guard let prov = app.providers.first(where: { $0.id == ch.provider }) else { return }
+            let urls = await catchUpLinks(prov, ch.ch, p.start, p.stop)
+            guard let first = urls.first, !Task.isCancelled else { NSLog("HouseTV: no catch-up link for %@", ch.name); return }
+            let login = app.login(for: prov)
+            previewed = nil; previewedUrl = nil; fallback = nil
+            catchUpFallback = urls.dropFirst().first.map { streamRequest($0, userAgent: prov.userAgent, login: login) }
+            player.play(streamRequest(first, userAgent: prov.userAgent, login: login), startMs: startMs)
+            openCatchUp("\(ch.name) · \(p.title)")
+        }
+    }
+
+    /// Catch-up links (AppContainer.catchUpLinks): an M3U template, else Xtream's on the panel's own clock. The panel's
+    /// archive is indexed by its own guide, so when that guide needs an offset (-60: an hour ahead) the programme is asked
+    /// for at its time on that guide; otherwise catch-up played the hour before (upstream 0ad0bc2).
+    private func catchUpLinks(_ prov: Provider, _ ch: Channel, _ start: Int64, _ stop: Int64) async -> [String] {
+        if prov.type == .m3u {
+            if let u = m3uCatchUpUrl(liveUrl: ch.streamUrl, packed: ch.catchupSource, startMs: start, stopMs: stop, nowMs: nowMs()) { return [u] }
+            if ch.catchupSource?.split(separator: "|", maxSplits: 1).first != "xc" { return [] }
+        }
+        var zone = zones[prov.id]
+        if zone == nil, let sec = app.secret(prov), let x = try? makeSource(prov, sec) as? XtreamSource { zone = await x.serverTimeZone() }
+        if let zone { zones[prov.id] = zone }
+        let own = (try? app.guide.store?.sources(provider: prov.id))?.first { $0.origin == EpgSource.originPlaylist }
+        let shift = -Int64(own?.offsetMinutes ?? 0) * 60_000
+        if shift != 0 { NSLog("HouseTV: catch-up on the panel's clock: %lld min", shift / 60_000) }
+        return catchUpUrls(liveUrl: ch.streamUrl, startMs: start + shift, stopMs: stop + shift, zone: zone ?? .current)
     }
 
     // MARK: playing
@@ -446,7 +529,7 @@ final class LiveModel: ObservableObject {
     private func onNow(_ ch: LiveChannel) async -> GuideProgramme? {
         let n = nowMs()
         if let p = programmes[ch.id]?.first(where: { $0.start <= n && n < $0.stop }) { return p }
-        return (await guide.programmes(provider: ch.provider, channels: [ch.ch], from: n, to: n + 1))[ch.ch.remoteId]?.first { $0.start <= n && n < $0.stop }
+        return (await programmes(provider: ch.provider, channels: [ch.ch], from: n, to: n + 1))[ch.ch.remoteId]?.first { $0.start <= n && n < $0.stop }
     }
 
     /// Plays `ch` in the guide's preview (and full screen). Parental controls first: a locked channel (its own lock,
@@ -485,6 +568,7 @@ final class LiveModel: ObservableObject {
 
     private func play(_ ch: LiveChannel, _ src: Channel) {
         guard let req = request(for: ch, source: src) else { return }
+        catchUpFallback = nil
         previewedUrl = req.url
         player.play(req)
         saveLast(ch)
@@ -492,6 +576,12 @@ final class LiveModel: ObservableObject {
 
     /// A merged channel's source failed: the next one plays.
     private func sourceFailed() {
+        if let c = catchUpFallback, previewed == nil {
+            catchUpFallback = nil
+            NSLog("HouseTV: catch-up link failed, trying the other form")
+            player.play(c)
+            return
+        }
         guard let f = fallback, let ch = previewed, ch.id == f.id, let next = f.rest.first else { return }
         NSLog("HouseTV: %@ failed, trying %@", ch.name, next.name)
         fallback = (f.id, Array(f.rest.dropFirst()))
@@ -701,7 +791,7 @@ final class LiveModel: ObservableObject {
     private func setMode(_ e: RailEntry, _ by: SortBy) {
         switch e {
         case .favourites: app.updateSettings { $0.favouritesSortBy = by }; reload()
-        case .recent: break
+        case .recent, .catchUp: break
         case .provider(let c): edit { $0.editCategory(.live, c.remoteId) { $0.sortBy = by == .PLAYLIST ? nil : by } }
         case .group(let g): edit { $0.editGroup(g.id) { $0.sortBy = by == .PLAYLIST ? nil : by } }
         }
@@ -717,7 +807,7 @@ final class LiveModel: ObservableObject {
             let others = user.data.favourites.filter { !$0.hasPrefix(p + "\u{1}") }
             user.setFavouriteOrder(others + order.map { UserStore.key(p, $0) })
             reload()
-        case .recent: break
+        case .recent, .catchUp: break
         case .provider(let c): edit { $0.saveCategoryOrder(c.remoteId, shown: shown, all: v.channelsByCategory[c.remoteId] ?? []) }
         case .group(let g): edit { e in e.editGroup(g.id) { $0.channels = PlaylistEdits.reorder($0.channels, shown: shown) } }
         }
@@ -728,6 +818,15 @@ final class LiveModel: ObservableObject {
     func addToGroup(_ ch: LiveChannel, _ id: String) { edit { $0.addToGroup(id, ch.ch.remoteId) } }
     func removeFromGroup(_ ch: LiveChannel, _ id: String) { edit { $0.removeFromGroup(id, ch.ch.remoteId) } }
     func addToNewGroup(_ ch: LiveChannel, _ name: String) { edit { let id = $0.createGroup(name); $0.addToGroup(id, ch.ch.remoteId) } }
+    /// #104: every channel of `c` as it lists them, into your category `groupId`, or a new one called `newName`.
+    func copyCategory(_ c: IMDKit.Category, to groupId: String?, newName: String? = nil) {
+        guard groupId != nil || newName != nil else { return }
+        let ids = channels(of: .provider(c)).map(\.ch.remoteId)
+        edit { e in
+            let g = groupId ?? e.createGroup(newName!)
+            for id in ids { e.addToGroup(g, id) }
+        }
+    }
 
     // Merges.
     /// Long OK › Merge channel, then OK on `into`: `src` becomes one of `into`'s sources (same playlist only).

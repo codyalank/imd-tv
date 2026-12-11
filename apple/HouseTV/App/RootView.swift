@@ -71,7 +71,8 @@ struct RootView: View {
 
     private var nav: some View {
         TopNav(tabs: tabs, selected: state.tab, focusedTab: state.menuFocused ? tabs[min(state.menuIndex, tabs.count - 1)] : nil,
-               showClock: app.settings.showDateTime, showDate: app.settings.showDate)
+               showClock: app.settings.showDateTime, showDate: app.settings.showDate,
+               playlist: app.settings.playlistInGuide && state.tab == .LIVE ? app.current?.name : nil)
     }
 
     private func fullScreen(_ ch: LiveChannel) {
@@ -82,6 +83,8 @@ struct RootView: View {
 
     private func start() {
         Menus.shared.close()
+        // A catch-up programme picked in the guide opens with the movie controls (pause, seek).
+        live.openCatchUp = { [state] title in state.playFullScreen(title, live: false) }
         if app.providers.isEmpty { state.stack = [.setup(editId: nil)]; return }
         if let name = UserDefaults.standard.string(forKey: "testprovider"), let p = app.providers.first(where: { $0.name == name }) { app.select(p) }
         live.reload()
