@@ -7,4 +7,7 @@
     <string name="pl_welcome_tv">Welcome to House TV</string>
     <string name="tvos_home_live_expl">The Top Shelf shows the channel you watched last, to open it in one press</string>
     <string name="tvos_home_vod_expl">Movies and series you\'re part-way through, in the Top Shelf</string>
+    <!-- 1.1.0 port (player) -->
+    <string name="set_tv_match_fps_note">On Apple TV it also needs Settings › Video and Audio › Match Content › Match Frame Rate switched on.</string>
+    <string name="set_tv_timeshift_note">On Apple TV, channels play through the app\'s own player (mpv) while this is on, and what is kept goes in temporary storage.</string>
 </resources>

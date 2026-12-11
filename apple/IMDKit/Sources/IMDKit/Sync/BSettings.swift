@@ -113,6 +113,8 @@ public struct BSettings: BackupWireCodable, Equatable, Sendable {
     public var railDocked = d.railDocked
     public var okFullScreen = d.okFullScreen
     public var nameGuideAuto = d.nameGuideAuto
+    // 1.1.0 port (player): Android's BSettings.matchFrameRate. Live pause (timeshiftMinutes) isn't in Android backups: per box.
+    public var matchFrameRate = d.matchFrameRate
 
     public init() {}
     init(wireDefaults: Void) {}
@@ -157,6 +159,8 @@ public struct BSettings: BackupWireCodable, Equatable, Sendable {
         .init("descScrollSec", \.descScrollSec), .init("logoSize", \.logoSize), .init("playlistInPlayer", \.playlistInPlayer),
         .init("playlistInGuide", \.playlistInGuide), .init("railDocked", \.railDocked), .init("okFullScreen", \.okFullScreen),
         .init("nameGuideAuto", \.nameGuideAuto),
+        // 1.1.0 port (player)
+        .init("matchFrameRate", \.matchFrameRate),
     ]
     public init(from decoder: Decoder) throws { try self.init(wireFrom: decoder) }
     public func encode(to encoder: Encoder) throws { try wireEncode(to: encoder) }
@@ -199,6 +203,7 @@ public struct BSettings: BackupWireCodable, Equatable, Sendable {
         // 1.1.0 port (guide)
         b.descScrollSec = s.descScrollSec; b.logoSize = s.logoSize.rawValue; b.playlistInPlayer = s.playlistInPlayer
         b.playlistInGuide = s.playlistInGuide; b.railDocked = s.railDocked; b.okFullScreen = s.okFullScreen; b.nameGuideAuto = s.nameGuideAuto
+        b.matchFrameRate = s.matchFrameRate // 1.1.0 port (player)
         if let c = carry { b.recordTo = c.recordTo; b.smbServer = c.smbServer; b.smbShare = c.smbShare; b.smbFolder = c.smbFolder; b.smbUser = c.smbUser }
         return b
     }
@@ -211,6 +216,7 @@ public struct BSettings: BackupWireCodable, Equatable, Sendable {
         s.lastLiveChannelId = local.lastLiveChannelId; s.backupFolder = local.backupFolder
         s.audioDelayMs = local.audioDelayMs; s.channelAudioDelays = local.channelAudioDelays
         s.bufferSeconds = local.bufferSeconds; s.lastLiveEntryKey = local.lastLiveEntryKey
+        s.timeshiftMinutes = local.timeshiftMinutes // 1.1.0 port (player): per box, as on Android
 
         s.theme = ThemeId.of(theme)
         s.themeColour = ThemeColour(rawValue: themeColour) ?? d.themeColour
@@ -261,6 +267,7 @@ public struct BSettings: BackupWireCodable, Equatable, Sendable {
         s.descScrollSec = descScrollSec; s.logoSize = logoSize.flatMap(LogoSize.init(rawValue:)) ?? .MEDIUM
         s.playlistInPlayer = playlistInPlayer; s.playlistInGuide = playlistInGuide; s.railDocked = railDocked
         s.okFullScreen = okFullScreen; s.nameGuideAuto = nameGuideAuto; s.nameGuideChannels = local.nameGuideChannels
+        s.matchFrameRate = matchFrameRate // 1.1.0 port (player)
         return s.clamped()
     }
 }

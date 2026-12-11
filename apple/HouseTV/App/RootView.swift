@@ -48,6 +48,7 @@ struct RootView: View {
         .ignoresSafeArea()
         .environment(\.theme, theme)
         .onKeys { e in rootKey(e) }
+        .playerBridge() // live pause minutes, match frame rate (1.1.0 port, player)
         .onAppear { start() }
         // SportsHub › Game reminders (#96): only while the app is open (tvOS has no background work).
         .task(id: app.settings.sportsReminders) { await SportsVM.shared.watchReminders(app, live, state) }

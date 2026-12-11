@@ -1,11 +1,13 @@
 import SwiftUI
 import Combine
 import AVFoundation
+import AVKit
 import IMDKit
 
 /// What the playing stream is (player/Badges.kt): nil = not known (yet).
+/// `measuredFrameRate`: timed from the first frames when the stream doesn't say; for Match frame rate (#100), not the badges.
 struct StreamFormats: Equatable {
-    var height: Int?; var frameRate: Double?; var audioChannels: Int?
+    var height: Int?; var frameRate: Double?; var audioChannels: Int?; var measuredFrameRate: Double?
     static let unknown = StreamFormats()
 }
 
@@ -30,6 +32,8 @@ protocol PlaybackEngine: AnyObject {
     func seek(toMs: Int64)
     var positionMs: Int64 { get }
     var durationMs: Int64? { get }
+    /// Match frame rate (#100): the TV mode this stream wants; nil = not known (yet).
+    func displayCriteria(fps: Double?) async -> AVDisplayCriteria?
 }
 
 /// The app's one player (PlayerManager.kt): the guide preview and full screen show the same stream, so going full
@@ -71,6 +75,124 @@ final class MediaPlayer: ObservableObject {
         guard let e = engine else { return }
         positionMs = e.positionMs
         durationMs = e.durationMs
+        if shifting { shiftTick() }
+    }
+
+    // MARK: live pause (#79)
+
+    /// Settings › Playback › Live pause and rewind, in minutes; 0 = off. Applies from the next channel started.
+    var timeshiftMinutes = 0 {
+        // Switched on or off with a channel playing: going back to that channel starts it again, with or without (53b54c1).
+        didSet { if timeshiftMinutes != oldValue, playingUrl != nil, isLive { shiftChanged = true } }
+    }
+    private var shiftChanged = false
+    /// Live pause failed on this stream: it plays without until another is asked for.
+    private var shiftBroken = false
+    private var isLive = false
+    /// The bytes of zapped-from channels' caches that mpv is still removing.
+    private var releasing: Int64 = 0
+    private var keepCheckedAt: TimeInterval = 0
+    private var heldAwake = false
+
+    /// The channel playing can be paused and rewound.
+    @Published private(set) var shifting = false
+    /// Paused, and how far behind live (whole seconds); nil = no live pause here or nothing kept yet. Twice a second.
+    struct ShiftNow: Equatable { var paused: Bool; var behindMs: Int64 }
+    @Published private(set) var shift: ShiftNow?
+    /// Rewind (-) or fast-forward (+) speed, 0 = none (3714e13: instead of 30 s jumps).
+    @Published private(set) var scan = 0
+    private var scanAt: Int64?
+
+    private var shiftEngine: MPVEngine? { shifting ? engine as? MPVEngine : nil }
+
+    static func freeBytes() -> Int64 {
+        let v = try? FileManager.default.temporaryDirectory.resourceValues(forKeys: [.volumeAvailableCapacityKey])
+        return Int64(v?.volumeAvailableCapacity ?? 0)
+    }
+
+    /// Paused on live pause, the screensaver mustn't take over: the channel is being kept meanwhile.
+    private func keepAwake(_ on: Bool) {
+        if on == heldAwake { return }
+        heldAwake = on
+        UIApplication.shared.isIdleTimerDisabled = on
+    }
+
+    private func shiftTick() {
+        guard let e = shiftEngine, let w = e.shiftWindow() else { shift = nil; return }
+        let now = ShiftNow(paused: paused, behindMs: w.behindMs / 1000 * 1000)
+        if shift != now { shift = now }
+        // The limit follows the stream's own rate once 20 s of it are in, so the minutes asked for are what's kept.
+        let t = Date().timeIntervalSince1970
+        if t - keepCheckedAt > 15, let rate = w.bytesPerSecond {
+            keepCheckedAt = t
+            let want = LivePause.keepBytes(minutes: timeshiftMinutes, bytesPerSecond: rate,
+                                           room: LivePause.room(free: Self.freeBytes() + e.keepBytes + releasing))
+            if want > 0, abs(want - e.keepBytes) > e.keepBytes / 10 {
+                NSLog("HouseTV: live pause: %.1f Mbit/s, keeping %lld MB", rate * 8 / 1_000_000, want >> 20)
+                e.setKeep(want)
+            }
+        }
+        // Paused for as long as is kept: goes on from there, before the picture's place is dropped.
+        if paused, scan == 0, LivePause.mustResume(w, limit: e.keepBytes) { NSLog("HouseTV: live pause: kept all it can, playing on"); setPaused(false) }
+        if scan != 0 { scanTick(w) }
+    }
+
+    func shiftPause(_ on: Bool) {
+        guard shifting else { return }
+        stopScan()
+        setPaused(on)
+    }
+
+    /// Moves the picture by `ms` (- = back), within what is kept; forward at most to live.
+    func shiftBy(_ ms: Int64) {
+        stopScan()
+        guard let e = shiftEngine, let w = e.shiftWindow() else { return }
+        e.seek(toMs: w.target(behindMs: w.behindMs - ms))
+    }
+
+    func shiftToLive() {
+        stopScan()
+        guard let e = shiftEngine, let w = e.shiftWindow() else { return }
+        e.seek(toMs: w.target(behindMs: 0))
+        setPaused(false)
+        NSLog("HouseTV: live pause: back to live")
+    }
+
+    /// A press of rewind (`dir` -1) or fast-forward (+1): 2x, then 3x, 4x.
+    func shiftScan(_ dir: Int) { setScan(LivePause.nextScan(scan, dir)) }
+
+    /// Held: `speed` (signed) until let go, then plays on from there.
+    func setScan(_ speed: Int) {
+        guard let e = shiftEngine else { return }
+        scan = speed
+        // Forward plays faster; back can't be played, so it steps back each tick while paused.
+        e.setSpeed(speed > 0 ? Double(speed) : 1)
+        setPaused(speed < 0)
+        // Each step aims from here: one from where the last landed would add up the keyframes it lands on (e8783c0).
+        scanAt = speed < 0 ? e.shiftWindow()?.posMs : nil
+    }
+
+    private func stopScan() {
+        guard scan != 0 else { return }
+        scan = 0; scanAt = nil
+        shiftEngine?.setSpeed(1)
+    }
+
+    private func scanTick(_ w: LivePause.Window) {
+        // At live, or at the oldest kept: plays on normally from there.
+        if scan > 0 && w.behindMs <= LivePause.liveMs + LivePause.scanTickMs * Int64(scan) || scan < 0 && w.behindMs >= w.mostMs - 5_000 {
+            return setScan(0)
+        }
+        if scan < 0, let at = scanAt {
+            let to = max(w.startMs + 1_000, at + Int64(scan) * LivePause.scanTickMs)
+            scanAt = to
+            shiftEngine?.seekFast(toMs: to)
+        }
+    }
+
+    /// Match frame rate (#100): what the engine playing wants of the TV.
+    func displayCriteria() async -> AVDisplayCriteria? {
+        await engine?.displayCriteria(fps: formats.frameRate ?? formats.measuredFrameRate)
     }
 
     /// Which engine a link starts on. AVPlayer can't open progressive MPEG-TS, MKV, AVI…; mpv takes those.
@@ -89,7 +211,17 @@ final class MediaPlayer: ObservableObject {
 
     static func needsResolving(_ url: String) -> Bool { url.hasPrefix("stalker://") || url.hasPrefix(STREMIO_PLAY) }
 
-    func play(_ req: StreamRequest, startMs: Int64 = 0) {
+    /// `live`: a TV channel (the guide's preview and live full screen). The same channel asked for again (full screen from
+    /// the preview, the guide's autoplay after full screen) plays on instead of starting again (PlayerManager.play), so the
+    /// picture neither restarts nor loses what live pause kept (#78) — unless live pause was switched meanwhile (53b54c1).
+    func play(_ req: StreamRequest, startMs: Int64 = 0, live: Bool = false) {
+        if live, isLive, req.url == playingUrl, error == nil, engine != nil || resolving != nil, !shiftChanged {
+            if paused { setPaused(false) }
+            return
+        }
+        shiftChanged = false
+        shiftBroken = false
+        isLive = live
         resolving?.cancel(); resolving = nil
         stopEngine()
         request = req
@@ -109,7 +241,7 @@ final class MediaPlayer: ObservableObject {
                     var r = streamRequest(real, userAgent: req.headers["User-Agent"], login: nil)
                     for (k, v) in req.headers where r.headers[k] == nil { r.headers[k] = v }
                     self.request = r
-                    self.start(useAV: Self.prefersAV(r.url), startMs: startMs)
+                    self.start(useAV: Self.prefersAV(r.url), startMs: startMs, shift: true)
                 } catch {
                     guard let self, !Task.isCancelled, self.playingUrl == saved else { return }
                     NSLog("HouseTV: link not resolved: %@", "\(error)")
@@ -120,14 +252,24 @@ final class MediaPlayer: ObservableObject {
             }
             return
         }
-        start(useAV: Self.prefersAV(req.url), startMs: startMs)
+        start(useAV: Self.prefersAV(req.url), startMs: startMs, shift: true)
     }
 
-    private func start(useAV: Bool, startMs: Int64) {
+    /// `shift`: with Live pause on, a live channel plays on mpv, whose cache holds it (MPVEngine.init); AVPlayer only
+    /// rewinds HLS as far as the provider's own playlist reaches, usually under a minute.
+    private func start(useAV: Bool, startMs: Int64, shift: Bool = false) {
         guard let req = request else { return }
-        let e: PlaybackEngine = useAV ? AVEngine(owner: self) : MPVEngine(owner: self)
+        var keep: Int64 = 0
+        if shift, isLive, timeshiftMinutes > 0, !shiftBroken {
+            keep = LivePause.keepBytes(minutes: timeshiftMinutes, bytesPerSecond: nil, room: LivePause.room(free: Self.freeBytes() + releasing))
+            if keep == 0 { NSLog("HouseTV: live pause: not enough free storage") }
+        }
+        let e: PlaybackEngine = keep > 0 ? MPVEngine(owner: self, keepBytes: keep) : useAV ? AVEngine(owner: self) as PlaybackEngine : MPVEngine(owner: self)
         engine = e
-        engineName = useAV ? "AVPlayer" : "mpv"
+        engineName = e is AVEngine ? "AVPlayer" : "mpv"
+        shifting = keep > 0
+        paused = false // a new engine plays at once
+        if keep > 0 { NSLog("HouseTV: live pause: keeping up to %lld MB", keep >> 20) }
         e.view.frame = host.bounds
         e.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         host.addSubview(e.view)
@@ -140,6 +282,14 @@ final class MediaPlayer: ObservableObject {
     func engineFailed(_ e: PlaybackEngine, _ message: String) {
         guard e === engine else { return }
         NSLog("HouseTV: %@ failed: %@", engineName, message)
+        if shifting, let req = request {
+            // Live pause couldn't keep this stream: it plays without (Android's shiftBroken), on its usual engine first.
+            NSLog("HouseTV: live pause: can't be kept, playing without it")
+            shiftBroken = true
+            stopEngine(keepRequest: true)
+            start(useAV: Self.prefersAV(req.url), startMs: 0)
+            return
+        }
         if !triedFallback, request != nil {
             triedFallback = true
             let wasAV = e is AVEngine
@@ -157,12 +307,20 @@ final class MediaPlayer: ObservableObject {
     func engineEnded(_ e: PlaybackEngine) { if e === engine, let u = playingUrl { ended.send(u) } }
     func engineFormats(_ e: PlaybackEngine, _ f: StreamFormats) { if e === engine { formats = f } }
 
-    func setPaused(_ p: Bool) { engine?.setPaused(p); paused = p }
+    func setPaused(_ p: Bool) { engine?.setPaused(p); paused = p; keepAwake(p && shifting) }
     func togglePause() { setPaused(!paused) }
     func seek(toMs: Int64) { engine?.seek(toMs: max(0, toMs)) }
     func seek(byMs: Int64) { if let e = engine { e.seek(toMs: max(0, e.positionMs + byMs)) } }
 
     private func stopEngine(keepRequest: Bool = false) {
+        stopScan()
+        if let m = engine as? MPVEngine, m.keepBytes > 0 {
+            // Its cache file goes when mpv has shut down (off the main thread): until then it still counts as free (1d09a5c).
+            let b = m.keepBytes
+            releasing += b
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.releasing -= b }
+        }
+        shifting = false; shift = nil; keepCheckedAt = 0; keepAwake(false)
         engine?.stop()
         engine?.view.removeFromSuperview()
         engine = nil
@@ -172,6 +330,8 @@ final class MediaPlayer: ObservableObject {
     func stop() {
         resolving?.cancel(); resolving = nil
         stopEngine()
+        isLive = false
+        paused = false; keepAwake(false)
         playingUrl = nil
         buffering = false
         formats = .unknown
@@ -247,7 +407,7 @@ final class AVEngine: NSObject, PlaybackEngine {
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     if item.status == .failed { self.owner?.engineFailed(self, item.error?.localizedDescription ?? "Playback failed") }
-                    if item.status == .readyToPlay { self.readFormats(item) }
+                    if item.status == .readyToPlay { self.readFormats(item); self.logTracks(item) }
                 }
             },
             item.observe(\.presentationSize) { [weak self] item, _ in MainActor.assumeIsolated { self?.readFormats(item) } },
@@ -301,6 +461,31 @@ final class AVEngine: NSObject, PlaybackEngine {
     var durationMs: Int64? {
         guard let d = player.currentItem?.duration, d.isValid, !d.isIndefinite, d.seconds.isFinite else { return nil }
         return Int64(d.seconds * 1000)
+    }
+
+    /// Match frame rate (#100): the stream's rate with its video format (which carries HDR), else what the asset itself
+    /// asks for (an HLS playlist's FRAME-RATE and VIDEO-RANGE).
+    func displayCriteria(fps: Double?) async -> AVDisplayCriteria? {
+        guard let item = player.currentItem else { return nil }
+        if let fps, fps >= 10, let t = item.tracks.compactMap(\.assetTrack).first(where: { $0.mediaType == .video }),
+           let fd = try? await t.load(.formatDescriptions).first {
+            return AVDisplayCriteria(refreshRate: Float(fps), formatDescription: fd)
+        }
+        return try? await item.asset.load(.preferredDisplayCriteria)
+    }
+
+    /// The player log lists every audio/video track with its codec (db20f05): shows why a stream starts audio-only.
+    private func logTracks(_ item: AVPlayerItem) {
+        let tracks = item.tracks.compactMap { t -> String? in
+            guard let at = t.assetTrack, at.mediaType == .video || at.mediaType == .audio else { return nil }
+            let codec = at.formatDescriptions.first.map { fourCC(CMFormatDescriptionGetMediaSubType($0 as! CMFormatDescription)) } ?? "?"
+            return "\(at.mediaType == .video ? "video" : "audio")/\(codec)\(at.languageCode.map { "/" + $0 } ?? "")\(t.isEnabled ? "*" : "")"
+        }
+        NSLog("HouseTV: AVPlayer tracks %@", tracks.joined(separator: ", "))
+    }
+
+    private func fourCC(_ c: FourCharCode) -> String {
+        String(bytes: [24, 16, 8, 0].map { UInt8((c >> $0) & 0xFF) }, encoding: .ascii)?.trimmingCharacters(in: .whitespaces) ?? "?"
     }
 
     /// Exposed for the House tab, which needs AVPlayer's wall-clock date of the frame on screen.

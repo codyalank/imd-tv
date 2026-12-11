@@ -421,6 +421,10 @@ struct SettingsBuilder {
                         label: { $0 == 0 ? S.s("set_b_audio_sync_off") : S.s("set_b_audio_sync_ms", ($0 > 0 ? "+" : "") + "\($0)") }, default: 0) { v in set { $0.audioDelayMs = v } },
             Rows.choice("pb.buffer", S.s("set_b_buffer"), S.s("set_b_buffer_expl"), [0, 5, 10, 15, 30], s.bufferSeconds,
                         label: { $0 == 0 ? S.s("set_b_buffer_default") : S.s("set_b_buffer_s", $0) }) { v in set { $0.bufferSeconds = v } },
+            // 1.1.0 port (player): Match frame rate (#100) and Live pause and rewind (#79), with what differs on Apple TV.
+            Rows.toggle("pb.matchfps", S.s("set_b_match_fps"), S.s("set_b_match_fps_expl") + "\n" + S.s("set_tv_match_fps_note"), s.matchFrameRate) { on in set { $0.matchFrameRate = on } },
+            Rows.choice("pb.timeshift", S.s("set_b_timeshift"), S.s("set_b_timeshift_expl") + "\n" + S.s("set_tv_timeshift_note"), LivePause.choices, s.timeshiftMinutes,
+                        label: { $0 == 0 ? S.s("set_b_off") : S.s("set_b_timeshift_min", $0) }, default: AppSettings().timeshiftMinutes) { v in set { $0.timeshiftMinutes = v } },
         ]
         // Each arrow's own action; the default pair is tagged (Default).
         let custom = parseDpadKeys(s.dpadKeys)

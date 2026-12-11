@@ -570,7 +570,7 @@ final class LiveModel: ObservableObject {
         guard let req = request(for: ch, source: src) else { return }
         catchUpFallback = nil
         previewedUrl = req.url
-        player.play(req)
+        player.play(req, live: true)
         saveLast(ch)
     }
 
@@ -682,7 +682,7 @@ final class LiveModel: ObservableObject {
         if d.bool(forKey: "testts") { req.url = req.url.replacingOccurrences(of: ".m3u8", with: ".ts") }
         focused = ch; previewed = ch; previewedUrl = req.url
         NSLog("HouseTV: testplay %@", ch.name)
-        player.play(req)
+        player.play(req, live: true)
         return ch
     }
 

@@ -235,6 +235,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var audioDelayMs = 0
     public var channelAudioDelays = ""
     public var bufferSeconds = 0
+    // 1.1.0 port (player)
+    /// Live pause (#79): minutes of the channel watched kept (tmp storage, via mpv's cache); 0 = off. Per box, as on Android (not in its backups).
+    public var timeshiftMinutes = 0
+    /// Playback › Match frame rate (#100): full screen asks the TV for the video's rate (tvOS Match Content must allow it).
+    public var matchFrameRate = false
     public var lastLiveEntryKey: String? = nil
     // 1.1.0 port (guide)
     /// Seconds a long programme description waits at each end before it scrolls (Appearance › Live TV).
@@ -295,6 +300,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         let known = v("sportsKnown", Set(BSettings.sportKeys091))
         if !sports.isEmpty { sports.formUnion(Set(BSettings.allSportKeys).subtracting(known)) }
         channelAudioDelays = v("channelAudioDelays", channelAudioDelays); bufferSeconds = v("bufferSeconds", bufferSeconds)
+        // 1.1.0 port (player)
+        timeshiftMinutes = v("timeshiftMinutes", timeshiftMinutes); matchFrameRate = v("matchFrameRate", matchFrameRate)
         lastLiveEntryKey = v("lastLiveEntryKey", lastLiveEntryKey)
         // 1.1.0 port (setup)
         logoCountries = (try? c.decodeIfPresent(Set<String>.self, forKey: AnyKey("logoCountries"))) ?? nil
