@@ -23,7 +23,7 @@ struct RootView: View {
         }
     }
 
-    private var tabs: [Tab] { visibleTabs(sportsOn: app.settings.sportsTab, houseOn: app.houseOn) }
+    private var tabs: [Tab] { visibleTabs(sportsOn: app.settings.sportsTab, houseOn: app.houseOn, vodOn: app.settings.vodTabs) }
 
     var body: some View {
         ZStack {
@@ -50,6 +50,8 @@ struct RootView: View {
         .onChange(of: state.tab) { _, t in
             if t != .LIVE && t != .SPORTS { MediaPlayer.shared.stop() }
         }
+        // Show Movies & Series tabs switched off (here or by a sync) while one is open: back to Live (#95).
+        .onChange(of: app.settings.vodTabs) { _, on in if !on && (state.tab == .MOVIES || state.tab == .SERIES) { state.selectTab(.LIVE) } }
     }
 
     @ViewBuilder private var screen: some View {

@@ -96,7 +96,7 @@ struct SportsScreen: View {
     }
 
     private func toMenu() {
-        let tabs = visibleTabs(sportsOn: app.settings.sportsTab, houseOn: app.houseOn)
+        let tabs = visibleTabs(sportsOn: app.settings.sportsTab, houseOn: app.houseOn, vodOn: app.settings.vodTabs)
         state.menuIndex = tabs.firstIndex(of: state.tab) ?? state.menuIndex
         state.menuFocused = true
     }

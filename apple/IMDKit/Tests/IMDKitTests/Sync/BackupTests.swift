@@ -76,6 +76,16 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(want, back)
     }
 
+    func testVodTabsAndAutoplayNextUseAndroidKeys() throws { // 1.1.0 (#95, #71)
+        var s = AppSettings(); s.vodTabs = false; s.autoplayNext = false
+        let json = try encodeBackup(Backup(playlists: [], settings: .of(s)))
+        XCTAssertTrue(json.contains("\"vodTabs\"") && json.contains("\"autoplayNext\""))
+        let back = try decodeBackup(encodeBackup(Backup(playlists: [], settings: .of(s)))).settings.toAppSettings()
+        XCTAssertFalse(back.vodTabs); XCTAssertFalse(back.autoplayNext)
+        XCTAssertTrue(BSettings().toAppSettings().vodTabs, "older backups: tabs shown")
+        XCTAssertTrue(BSettings().toAppSettings().autoplayNext)
+    }
+
     func testOldPlayerClockAndGuideLogos() {
         var b = BSettings(); b.playerClock = true; b.guideLogos = true
         XCTAssertEqual(.ALL, b.toAppSettings().playerClock)

@@ -241,6 +241,8 @@
         "guideLogos": false,
         "guideDisplay": "BOTH",
         "vodSort": "AZ",
+        "vodTabs": true,
+        "autoplayNext": true,
         "parentalOn": true,
         "parentalPin": "pinhash",
         "parentalWord": "wordhash",

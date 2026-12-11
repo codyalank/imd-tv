@@ -25,8 +25,9 @@ func duration(_ ms: Int64) -> String { let m = ms / 60_000; return m >= 60 ? "\(
 func nowMs() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
 
 /// The main menu's entries: SportsHub unless hidden in its settings, House unless switched off.
-func visibleTabs(sportsOn: Bool, houseOn: Bool) -> [Tab] {
-    Tab.allCases.filter { ($0 != .SPORTS || sportsOn) && ($0 != .HOUSE || houseOn) }
+func visibleTabs(sportsOn: Bool, houseOn: Bool, vodOn: Bool = true) -> [Tab] {
+    // vodOn: Movies & Series › Show Movies & Series tabs (#95).
+    Tab.allCases.filter { ($0 != .SPORTS || sportsOn) && ($0 != .HOUSE || houseOn) && (vodOn || ($0 != .MOVIES && $0 != .SERIES)) }
 }
 
 /// The tab bar (TopNav). Focus is virtual: `focusedTab` is the tab under the cursor while the menu has focus.

@@ -184,6 +184,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var epgTextSize: EpgTextSize = .MEDIUM
     public var guideDisplay: GuideChannelDisplay = .NAME
     public var vodSort: VodSort = .PLAYLIST
+    // 1.1.0 port (vod)
+    /// Movies & Series › Show Movies & Series tabs (#95): off for live-TV-only use.
+    public var vodTabs = true
+    /// Playback › Auto-play next episode (#71): when an episode ends, the next one starts.
+    public var autoplayNext = true
     public var parentalOn = false
     public var parentalPin: String? = nil
     public var parentalWord: String? = nil
@@ -237,6 +242,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         mergeAcross = v("mergeAcross", mergeAcross); mergeBy = v("mergeBy", mergeBy); vodTwoRows = v("vodTwoRows", vodTwoRows)
         titleSize = v("titleSize", titleSize); vodTitleSize = v("vodTitleSize", vodTitleSize); epgTextSize = v("epgTextSize", epgTextSize)
         guideDisplay = v("guideDisplay", guideDisplay); vodSort = v("vodSort", vodSort); parentalOn = v("parentalOn", parentalOn)
+        vodTabs = v("vodTabs", vodTabs); autoplayNext = v("autoplayNext", autoplayNext) // 1.1.0 port (vod)
         parentalPin = v("parentalPin", parentalPin); parentalWord = v("parentalWord", parentalWord); ageLimit = v("ageLimit", ageLimit)
         unlockFor = v("unlockFor", unlockFor); catchUpOn = v("catchUpOn", catchUpOn); headerSize = v("headerSize", headerSize)
         previewFade = v("previewFade", previewFade); themeLooks = v("themeLooks", themeLooks); guidesOff = v("guidesOff", guidesOff)

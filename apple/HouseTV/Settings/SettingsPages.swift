@@ -52,7 +52,9 @@ struct SettingsBuilder {
             ]
             case .EPG: return epgGroup()
             case .VOD:
-                return [Rows.choice("vod.sort", S.s("set_b_vod_sort"), S.s("set_b_vod_sort_expl"), VodSort.allCases, s.vodSort,
+                // 1.1.0 port (vod): Show Movies & Series tabs (#95).
+                return [Rows.toggle("vod.tabs", S.s("set_b_vod_tabs"), S.s("set_b_vod_tabs_expl"), s.vodTabs) { on in set { $0.vodTabs = on } },
+                        Rows.choice("vod.sort", S.s("set_b_vod_sort"), S.s("set_b_vod_sort_expl"), VodSort.allCases, s.vodSort,
                                     label: vodSortLabel, default: AppSettings().vodSort) { v in set { $0.vodSort = v } }]
             case .PLAYBACK: return playbackGroup()
             case .APPEARANCE:
@@ -397,6 +399,8 @@ struct SettingsBuilder {
                 set { var d = parseDpadKeys($0.dpadKeys); d[k] = a; $0.dpadKeys = encodeDpadKeys(d) }
             })
         }
+        // 1.1.0 port (vod): Auto-play next episode (#71), after the arrow actions as on Android.
+        r.append(Rows.toggle("pb.autonext", S.s("set_b_autoplay_next"), S.s("set_b_autoplay_next_expl"), s.autoplayNext) { on in set { $0.autoplayNext = on } })
         r.append(Rows.toggle("pb.catchup", S.s("set_b_catch_up"), S.s("set_b_catch_up_expl"), s.catchUpOn) { on in set { $0.catchUpOn = on } })
         r.append(Rows.page("pb.subs", S.s("set_a_page_subtitles"), S.s("set_a_page_subtitles_expl")) { m.push(.sub(.subtitles)) })
         return r
