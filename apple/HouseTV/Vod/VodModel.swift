@@ -256,7 +256,7 @@ final class VodModel: ObservableObject {
         let key = detailKey(t)
         guard details[key] == nil, let p = provider else { return }
         // M3U has no movie details, and asking would download the whole playlist again.
-        if t.kind == .movie && p.type != .xtream { return }
+        if t.kind == .movie && p.type == .m3u { return }
         guard let src = source() else { return }
         Task {
             do {
