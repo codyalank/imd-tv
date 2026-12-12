@@ -3,6 +3,46 @@ import IMDKit
 
 // Shared pieces of the Movies/Series screens (VodScreens.kt): poster, backdrop, hero, buttons, chips.
 
+/// The focused catalogue tile: the poster at its normal size with a plot/meta panel beside it. Trailing tiles in the
+/// same row shift right by its extra width. The panel fades in once `detail` arrives so it doesn't flash empty text.
+struct VodPosterExpanded: View {
+    let item: VodTitle
+    let detail: VodDetail?
+    var height: Double = 165
+    var progress: Double? = nil
+    static let panelWidth: Double = 290
+    static let gap: Double = 12
+    /// The whole expanded card's width: poster (w + 6 padding) + gap + panel.
+    static func totalWidth(height: Double) -> Double { height * 2 / 3 + 6 + gap + panelWidth }
+    @EnvironmentObject var app: AppModel
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        HStack(alignment: .top, spacing: Self.gap.dp) {
+            VodPoster(item: item, focused: true, height: height, progress: progress)
+            info.frame(width: Self.panelWidth.dp, height: (height + 6).dp, alignment: .topLeading)
+        }
+        .frame(width: Self.totalWidth(height: height).dp, height: (height + 6).dp, alignment: .leading)
+    }
+
+    @ViewBuilder private var info: some View {
+        let scale = app.settings.vodTitleSize.scale
+        let plot = detail?.plot.flatMap { $0.isEmpty ? nil : $0 }
+        VStack(alignment: .leading, spacing: 0) {
+            Text(item.name).font(.inter(18 * scale, .heavy)).foregroundStyle(.white).lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+            VodMeta(item: item, detail: detail)
+            if let plot {
+                Text(plot).font(.inter(12 * scale)).lineSpacing(2.dp).foregroundStyle(Color(argb: 0xFFD6D6D6))
+                    .lineLimit(height >= 140 ? 7 : 3).fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 8.dp)
+            }
+        }
+        .padding(.leading, 4.dp)
+        .animation(.easeOut(duration: 0.22), value: plot ?? "")
+    }
+}
+
 /// A poster card; `item` nil = a placeholder while its row loads. `progress` 0–1 draws a watched-so-far bar.
 struct VodPoster: View {
     let item: VodTitle?

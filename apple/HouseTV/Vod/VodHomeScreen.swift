@@ -91,7 +91,8 @@ struct VodHomeScreen: View {
         } else { posterRows }
     }
 
-    /// 7 columns; the focused row sits at the top, whole (rowToTop).
+    /// 7 columns; the focused row sits at the top, whole (rowToTop). The focused tile widens into an expanded card with
+    /// plot/meta beside it; tiles after it in the row shift right (and may clip past the content frame's right edge).
     private func posterGrid(_ list: [VodTitle]) -> some View {
         let cell = (918.0 - 8 - 50) / Double(Self.gridCols)
         let pitch = 165.0 + 6 + 14
@@ -104,10 +105,15 @@ struct VodHomeScreen: View {
         return ZStack(alignment: .topLeading) {
             if lo <= hi {
                 ForEach(lo...hi, id: \.self) { r in
-                    HStack(spacing: 0) {
+                    HStack(alignment: .top, spacing: 0) {
                         ForEach(r * Self.gridCols ..< min(list.count, (r + 1) * Self.gridCols), id: \.self) { i in
-                            VodPoster(item: list[i], focused: contentFocused && i == vm.gridIndex, progress: progressFor(list[i]))
-                                .frame(width: cell.dp, alignment: .leading)
+                            let f = contentFocused && i == vm.gridIndex
+                            if f {
+                                VodPosterExpanded(item: list[i], detail: vm.detail(list[i]), progress: progressFor(list[i]))
+                            } else {
+                                VodPoster(item: list[i], focused: false, progress: progressFor(list[i]))
+                                    .frame(width: cell.dp, alignment: .leading)
+                            }
                         }
                     }
                     .offset(x: 8.dp, y: (6 + Double(r) * pitch - scroll).dp)
@@ -115,6 +121,7 @@ struct VodHomeScreen: View {
             }
         }
         .animation(AppleFX.page, value: scroll)
+        .animation(AppleFX.page, value: vm.gridIndex)
     }
 
     private func progressFor(_ t: VodTitle) -> Double? {
@@ -144,10 +151,15 @@ struct VodHomeScreen: View {
         return VStack(alignment: .leading, spacing: 0) {
             Text(vm.rowTitle(key)).font(.inter(14, .semibold)).foregroundStyle(.white).lineLimit(1).frame(height: 18.dp)
                 .padding(.leading, 8.dp)
-            HStack(spacing: 11.dp) {
+            HStack(alignment: .top, spacing: 11.dp) {
                 if let items {
                     ForEach(Array(items.enumerated()), id: \.offset) { i, t in
-                        VodPoster(item: t, focused: contentFocused && focusedRow && i == col, height: posterH, progress: cont ? vm.fraction(t) : nil)
+                        let f = contentFocused && focusedRow && i == col
+                        if f {
+                            VodPosterExpanded(item: t, detail: vm.detail(t), height: posterH, progress: cont ? vm.fraction(t) : nil)
+                        } else {
+                            VodPoster(item: t, focused: false, height: posterH, progress: cont ? vm.fraction(t) : nil)
+                        }
                     }
                 } else {
                     ForEach(0..<6, id: \.self) { i in VodPoster(item: nil, focused: contentFocused && focusedRow && i == col, height: posterH) }
@@ -156,6 +168,7 @@ struct VodHomeScreen: View {
             .padding(.leading, 8.dp).padding(.vertical, 6.dp).padding(.top, 6.dp)
             .offset(x: -(vm.rowScroll[key] ?? 0).dp)
             .animation(AppleFX.page, value: vm.rowScroll[key] ?? 0)
+            .animation(AppleFX.page, value: focusedRow ? col : -1)
             .frame(width: 918.dp, alignment: .leading)
         }
     }
@@ -247,7 +260,14 @@ struct VodHomeScreen: View {
     private func setCol(_ key: String, _ c: Int) {
         vm.cols[key] = c
         let w = CGFloat(posterH * 2 / 3 + 6)
-        vm.rowScroll[key] = keepInView(vm.rowScroll[key] ?? 0, index: c, item: w, gap: 11, visible: 918 - 8 - 50)
+        // The focused tile is the expanded card, so its right edge needs the panel's width in view too.
+        let expW = w + CGFloat(VodPosterExpanded.gap + VodPosterExpanded.panelWidth)
+        let visible: CGFloat = 918 - 8 - 50
+        let x = CGFloat(c) * (w + 11)
+        var s = vm.rowScroll[key] ?? 0
+        if x < s { s = x }
+        if x + expW > s + visible { s = x + expW - visible }
+        vm.rowScroll[key] = max(0, s)
     }
 
     // MARK: rail
