@@ -192,6 +192,7 @@ struct LiveOverlay: View {
     @ObservedObject var vm: LiveModel
     @ObservedObject var player = MediaPlayer.shared
     @EnvironmentObject var app: AppModel
+    @EnvironmentObject var state: AppState
     @Environment(\.theme) private var theme
     @State private var index = 0
     @State private var hold = ScanHold()
@@ -205,6 +206,7 @@ struct LiveOverlay: View {
             let progress = cur.map { min(max(Double(now - $0.start) / Double($0.stop - $0.start), 0), 1) }
             let recents = vm.recents
             let k = player.shifting ? ShiftButtons.count : 0 // live pause buttons after the cog (#79)
+            let house = app.houseOn ? 1 : 0 // one-press "Watch on the whole house" (after shift buttons)
             let titleScale = app.settings.titleSize.scale
             ZStack(alignment: .topLeading) {
                 LinearGradient(stops: [.init(color: Color(argb: 0x99000000), location: 0), .init(color: .clear, location: 0.18)], startPoint: .top, endPoint: .bottom)
@@ -264,9 +266,22 @@ struct LiveOverlay: View {
                                 .foregroundStyle(index == 0 ? theme.colors.onFocus.color : .white)
                         }
                         if k > 0 { ShiftButtons(focus: (1...k).contains(index) ? index - 1 : nil) }
+                        if house > 0 {
+                            let f = index == 1 + k
+                            card(focused: f, width: 220) {
+                                HStack(spacing: 8.dp) {
+                                    Image(systemName: "house.fill").resizable().scaledToFit().frame(width: 20.dp, height: 20.dp)
+                                        .foregroundStyle(f ? theme.colors.onFocus.color : .white)
+                                    Text(S.s("live_menu_watch_on_house"))
+                                        .font(.inter(13 * titleScale, .semibold))
+                                        .foregroundStyle(f ? theme.colors.onFocus.color : .white)
+                                        .lineLimit(2)
+                                }.padding(.horizontal, 10.dp)
+                            }
+                        }
                         if !recents.isEmpty { Rectangle().fill(Color(argb: 0x4DFFFFFF)).frame(width: 1.dp).padding(.horizontal, 4.dp).padding(.vertical, 12.dp) }
                         ForEach(Array(recents.prefix(8).enumerated()), id: \.element.id) { i, r in
-                            let f = index == i + 1 + k
+                            let f = index == i + 1 + k + house
                             let rp = (vm.recentProgrammes[r.id] ?? []).first { $0.start <= now && now < $0.stop }
                             card(focused: f, width: 190) {
                                 let fg: Color = f ? theme.colors.onFocus.color : .white
@@ -292,14 +307,16 @@ struct LiveOverlay: View {
             }
             .onAppear { if k > 0 { index = 2 } } // OK, OK pauses (#79)
             .onKeys { e in
-                let n = min(recents.count, 8) + k
+                let n = min(recents.count, 8) + k + house
                 if e.key == .select, index >= 1, index <= k { ShiftButtons.press(index - 1, e, hold: hold); return true }
                 switch e.key {
                 case .left: if e.isDown { index = max(0, index - 1) }
                 case .right: if e.isDown { index = min(n, index + 1) }
                 case .select:
                     if !e.isDown && e.repeatCount == 0 {
-                        if index == 0 { playerMenu(ch) } else if recents.indices.contains(index - 1 - k) { vm.switchTo(recents[index - 1 - k]) }
+                        if index == 0 { playerMenu(ch) }
+                        else if house > 0 && index == 1 + k { app.watchOnHouse(ch, vm: vm, state: state) }
+                        else if recents.indices.contains(index - 1 - k - house) { vm.switchTo(recents[index - 1 - k - house]) }
                     }
                 case .up, .down: break
                 default: return false
