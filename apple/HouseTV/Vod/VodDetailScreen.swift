@@ -152,7 +152,7 @@ struct VodDetailScreen: View {
         if app.houseOn, let next {
             let ne = next.episode, at = next.resume ? next.startMs : 0
             out.append(Action(id: "everywhere", label: S.s("vod_btn_play_everywhere")) {
-                vm.playEverywhere(ne.streamUrl, item: item, episode: ne.remoteId, title: episodeTitle(item, ne), startMs: at, state: state)
+                vm.playEverywhere(ne.streamUrl, item: item, episode: ne.remoteId, title: episodeTitle(item, ne), startMs: at, state: state, season: ne.season, number: ne.number)
             })
         }
         out.append(Action(id: "fav", label: S.s(vm.isFavourite(item) ? "vod_btn_favourited" : "vod_btn_favourite")) { vm.toggleFavourite(item) })
@@ -250,7 +250,7 @@ struct VodDetailScreen: View {
             let at: Int64 = (r.map { !$0.completed && $0.positionMs > 0 } ?? false) ? r!.positionMs : 0
             items.append(.init(label: S.s("vod_btn_play_everywhere")) {
                 Menus.shared.close()
-                vm.playEverywhere(ep.streamUrl, item: item, episode: ep.remoteId, title: episodeTitle(item, ep), startMs: at, state: state)
+                vm.playEverywhere(ep.streamUrl, item: item, episode: ep.remoteId, title: episodeTitle(item, ep), startMs: at, state: state, season: ep.season, number: ep.number)
             })
         }
         if r?.completed == true {

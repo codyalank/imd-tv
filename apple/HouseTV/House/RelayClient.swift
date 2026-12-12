@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import HouseChannelKit
+import IMDKit
 #if canImport(UIKit)
 import UIKit
 #else
@@ -175,4 +176,70 @@ final class EventsConnection {
     }
 
     func close() { task.cancel(with: .normalClosure, reason: nil) }
+}
+
+// MARK: - VOD: search / streams / play (Android house/RelayClient.kt VOD block)
+
+extension RelayClient {
+    /// The relay's title search (AIOStreams): (stremio id, type, name, year). GET /api/vod/search.
+    func searchTitles(_ q: String) async throws -> [RelayTitle] {
+        guard var comps = URLComponents(url: url("/api/vod/search"), resolvingAgainstBaseURL: false) else {
+            throw ProtocolError("bad relay base URL")
+        }
+        comps.queryItems = [URLQueryItem(name: "q", value: q)]
+        guard let u = comps.url else { throw ProtocolError("bad search URL") }
+        let d = try await call(URLRequest(url: u))
+        guard let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else {
+            throw ProtocolError("bad search reply")
+        }
+        var out: [RelayTitle] = []
+        for k in ["movie", "series"] {
+            for t in (o[k] as? [[String: Any]]) ?? [] {
+                guard let id = t["id"] as? String else { continue }
+                let type = (t["type"] as? String) ?? k
+                let name = (t["name"] as? String) ?? ""
+                let year = (t["year"] as? String).flatMap { Int($0.prefix(4)) }
+                out.append(RelayTitle(id: id, type: type, name: name, year: year))
+            }
+        }
+        return out
+    }
+
+    /// Every stream the relay's add-ons have for a title ("tt…", "tmdb:…", episodes "tt…:s:e"), best first, URLs hidden.
+    /// GET /api/vod/streams/{type}/{id}.
+    func streams(type: String, id: String) async throws -> [RelayStream] {
+        // Preserve the colons in episode ids ("tt1234567:1:2"), same as the Android client.
+        let encoded = (id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id)
+        let u = url("/api/vod/streams/\(type)/\(encoded)")
+        let d = try await call(URLRequest(url: u))
+        guard let a = try? JSONSerialization.jsonObject(with: d) as? [[String: Any]] else {
+            throw ProtocolError("bad stream list")
+        }
+        func str(_ o: [String: Any], _ k: String) -> String? {
+            if o[k] is NSNull { return nil }
+            if let s = o[k] as? String { return s.isEmpty ? nil : s }
+            return nil
+        }
+        return a.compactMap { o in
+            guard let sid = o["sid"] as? String else { return nil }
+            let hdr = (o["hdr"] as? [String]) ?? []
+            let sizeGb: Double? = (o["size_gb"] as? Double).flatMap { $0.isNaN ? nil : $0 }
+                ?? (o["size_gb"] as? NSNumber).map { $0.doubleValue }
+            let label = relayStreamLabel(resolution: str(o, "resolution"), hdr: hdr, source: str(o, "source"),
+                                         sizeGb: sizeGb, addon: str(o, "addon"))
+            return RelayStream(sid: sid, label: label, ready: (o["ready"] as? Bool) ?? false)
+        }
+    }
+
+    /// Play a stream from `streams(…)` on the house; `subtitles` is "auto" (English, burned in) or "off".
+    /// POST /api/vod/play.
+    func playStream(sid: String, positionS: Double, subtitles: String) async throws {
+        var r = URLRequest(url: url("/api/vod/play"))
+        r.httpMethod = "POST"
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.httpBody = try JSONSerialization.data(withJSONObject: [
+            "sid": sid, "position_s": positionS, "subtitles": subtitles
+        ])
+        _ = try await call(r)
+    }
 }
