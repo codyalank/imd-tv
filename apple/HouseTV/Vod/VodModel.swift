@@ -226,14 +226,14 @@ final class VodModel: ObservableObject {
         if let g = gridList { gridIndex = g.isEmpty ? 0 : min(gridIndex, g.count - 1) }
     }
 
-    /// Focus moved to a poster: the hero follows; its detail (plot, backdrop) loads after a 500 ms rest.
+    /// Focus moved to a poster: the hero follows; its detail (plot, backdrop) loads after a 200 ms rest.
     func focusChanged() {
         let t = currentTitle
         if t != focused { focused = t }
         detailTask?.cancel()
         guard let t else { return }
         detailTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 500_000_000)
+            try? await Task.sleep(nanoseconds: 200_000_000)
             if !Task.isCancelled { self?.loadDetail(t) }
         }
     }
