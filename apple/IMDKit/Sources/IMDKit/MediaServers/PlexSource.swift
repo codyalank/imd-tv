@@ -259,11 +259,11 @@ public actor PlexSource: PlaylistSource {
         path.map { url("/photo/:/transcode", [("width", "\(w)"), ("height", "\(h)"), ("minSize", "1"), ("upscale", "1"), ("url", $0), ("X-Plex-Token", PASS_TOKEN)]) }
     }
     nonisolated func movie(_ m: PlexItem, _ cat: String?) -> Movie {
-        Movie(remoteId: m.ratingKey, categoryRemoteId: cat, name: m.title, poster: image(m.thumb, 300, 450), year: m.year,
+        Movie(remoteId: m.ratingKey, categoryRemoteId: cat, name: m.title, poster: image(m.thumb, 600, 900), year: m.year,
               rating: m.audienceRating ?? m.rating, streamUrl: m.partKey.map(stream), added: m.addedAt.map { $0 * 1000 })
     }
     nonisolated func series(_ m: PlexItem, _ cat: String?) -> Series {
-        Series(remoteId: m.ratingKey, categoryRemoteId: cat, name: m.title, poster: image(m.thumb, 300, 450), year: m.year,
+        Series(remoteId: m.ratingKey, categoryRemoteId: cat, name: m.title, poster: image(m.thumb, 600, 900), year: m.year,
                rating: m.audienceRating ?? m.rating, added: m.addedAt.map { $0 * 1000 })
     }
 
