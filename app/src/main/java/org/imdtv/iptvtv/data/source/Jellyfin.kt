@@ -66,7 +66,7 @@ internal fun Request.Builder.mbAuth(header: String, token: String?, emby: Boolea
 
 /** The Authorization header Jellyfin (and Emby) wants on every call; [token] once signed in. */
 fun jellyfinAuthHeader(device: String, deviceId: String, version: String) =
-    "MediaBrowser Client=\"IMD TV\", Device=\"${device.replace("\"", "")}\", DeviceId=\"$deviceId\", Version=\"$version\""
+    "MediaBrowser Client=\"House TV\", Device=\"${device.replace("\"", "")}\", DeviceId=\"$deviceId\", Version=\"$version\""
 
 class JellyfinException(val code: Int, path: String = "", private val emby: Boolean = false) : java.io.IOException("${if (emby) "Emby" else "Jellyfin"} request failed: HTTP $code $path"), UiMessage {
     override val resId: Int? get() = if (code == 401) R.string.set_b_jf_wrong_login else if (emby) R.string.set_b_emby_failed else R.string.set_b_jf_failed

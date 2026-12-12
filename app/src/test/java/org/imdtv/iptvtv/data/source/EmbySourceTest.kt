@@ -13,7 +13,7 @@ import org.junit.Test
 /** Emby (#25): Jellyfin's client with Emby's headers and /emby paths. Untested against a real Emby server. */
 class EmbySourceTest {
     private val server = MockWebServer()
-    private val auth = """MediaBrowser Client="IMD TV", Device="TV", DeviceId="dev", Version="1""""
+    private val auth = """MediaBrowser Client="House TV", Device="TV", DeviceId="dev", Version="1""""
     @After fun tearDown() = server.shutdown()
 
     @Test fun addressGetsOneEmbyPrefix() {

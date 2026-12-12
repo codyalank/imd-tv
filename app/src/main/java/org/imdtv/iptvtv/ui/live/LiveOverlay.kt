@@ -83,6 +83,11 @@ fun LiveOverlay(vm: LiveViewModel, onGuide: () -> Unit, onPick: (ChannelEntity) 
     val small = true
     val guideFocus = remember { FocusRequester() }
     val menus = remember(vm) { GuideState(vm, 0, androidx.compose.foundation.lazy.LazyListState(), false, previews = false) }
+    val houseOn = vm.houseOn
+    // House TV one-press: skip the long-press menu when only the current channel is live. Hidden while recording this channel (its stream is pinned here).
+    val recordingOnChannel by vm.recordingOnChannel.collectAsState()
+    val isRecordingThis = recordingOnChannel[ch.id] != null
+    val showHouseBtn = houseOn && !isRecordingThis
     // The player menu opens above the Settings button, not mid-screen (#28): small buttons put it first, cards second.
     val anchorX = if (small) 48.dp else 48.dp + 190.dp + 10.dp
     val anchor = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.unit.IntOffset(anchorX.roundToPx(), -(ROW_BOTTOM + ROW_HEIGHT + 8.dp).roundToPx()) }
@@ -154,6 +159,17 @@ fun LiveOverlay(vm: LiveViewModel, onGuide: () -> Unit, onPick: (ChannelEntity) 
                 val settingsMenu = { menus.menu = GuideMenu.Player(ch) }
                 // Only a small cog (user, 26 Nov): subtitles, aspect, record, catch-up, favourites. The guide is Back; Restart is in Catch up.
                 item(key = "settings") { OverlayCog(stringResource(R.string.live_overlay_settings), if (shift == null) Modifier.focusRequester(guideFocus) else Modifier, onClick = settingsMenu) }
+                // House TV: a visible one-press action beside the cog — matches VOD's addPlayEverywhere so the same gesture sends live to every room.
+                if (showHouseBtn) item(key = "house") {
+                    OverlayCard({ vm.watchOnHouse(ch) }, width = 150.dp) { f ->
+                        Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                            Text("⌂", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = if (f) LocalTheme.current.colors.onFocus else Color.White)
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.live_btn_watch_on_house), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                color = if (f) LocalTheme.current.colors.onFocus else Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
                 // Live pause (#79): OK, OK pauses.
                 if (shift != null) {
                     val (paused, behind) = shift

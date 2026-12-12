@@ -31,7 +31,7 @@ class EspnClientTest {
         repeat(2) { espn.standings(pl) }
         repeat(2) { espn.day(listOf(pl), LocalDate.now()) }
         assertEquals(4, asked.size) // past day 1, standings 1, today 2
-        assertTrue(agents.all { it!!.startsWith("IMD TV/") })
+        assertTrue(agents.all { it!!.startsWith("House TV/") })
     }
 
     @Test fun emptyDaysAheadAreOneRequestPerSportsDbLeague() = runBlocking {
