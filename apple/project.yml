@@ -17,8 +17,8 @@ settings:
     SWIFT_VERSION: "5.0"
     DEVELOPMENT_TEAM: 92AT8TUNZN
     CODE_SIGN_STYLE: Automatic
-    MARKETING_VERSION: "0.9.1"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "1.1.0"
+    CURRENT_PROJECT_VERSION: "6"
 targets:
   HouseTV:
     type: application
