@@ -10,4 +10,6 @@
     <!-- 1.1.0 port (player) -->
     <string name="set_tv_match_fps_note">On Apple TV it also needs Settings › Video and Audio › Match Content › Match Frame Rate switched on.</string>
     <string name="set_tv_timeshift_note">On Apple TV, channels play through the app\'s own player (mpv) while this is on, and what is kept goes in temporary storage.</string>
+    <!-- Kept from the pre-1.1.0 tvOS form: a playlist that loads nothing is removed. -->
+    <string name="set_tv_nothing_loaded">Nothing loaded</string>
 </resources>

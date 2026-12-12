@@ -76,8 +76,15 @@ final class SetupFlow: ObservableObject {
                 try await app.syncStaged(p, stages: reporter(r) { counts[$0] = $1 })
                 try Task.checkCancellation()
                 guard live() else { return }
+                let sum = summary(p, counts)
+                // tvOS rule kept on purpose (Cody, over Android 1.1.0 keeping it): a playlist that loads nothing is no
+                // playlist; it's removed and the form says so, the details kept to correct.
+                if sum.channels + sum.movies + sum.series == 0 {
+                    app.remove(p)
+                    reset(); self.error = S.s("set_tv_nothing_loaded"); return
+                }
                 providerId = p.id
-                result = summary(p, counts)
+                result = sum
                 busy = false; load = nil
                 countries = countryCountsOf(p.id)
                 if (countries?.count ?? 0) < 2 { chooseCountries(nil) }
@@ -103,8 +110,13 @@ final class SetupFlow: ObservableObject {
             do {
                 try await app.syncStaged(new, stages: reporter(r) { counts[$0] = $1 })
                 guard live() else { return }
+                let sum = summary(new, counts)
+                // As before 1.1.0 on tvOS: an edit that loads nothing says so (the playlist itself is kept).
+                if sum.channels + sum.movies + sum.series == 0 {
+                    reset(job: .edit); self.error = S.s("set_tv_nothing_loaded"); return
+                }
                 providerId = new.id
-                result = summary(new, counts)
+                result = sum
                 busy = false; load = nil
             } catch {
                 await app.update(old, oldSecret, resync: false)
