@@ -4,7 +4,7 @@ import IMDKit
 
 /// Leaves the Top Shelf its snapshot (#67's home screen cards, home/WatchNext.kt): the last channel and Continue watching.
 /// Written when the app leaves the foreground, the only time the Top Shelf shows. Nothing with Parental controls on: locked
-/// channels and films would show on the home screen.
+/// channels and films would show on the home screen. Media-server posters carry their token (see topShelfImage).
 @MainActor
 enum TopShelfWriter {
     private static var defaults: UserDefaults? { UserDefaults(suiteName: TOP_SHELF_GROUP) }
@@ -20,7 +20,11 @@ enum TopShelfWriter {
                 logo = topShelfImage(ch.logo)
                 snap.live = [TopShelfCard(title: ch.name, image: cachedSquare(logo) ?? logo, square: true, link: TopShelfTarget.live.url.absoluteString)]
             }
-            if s.homeVod { snap.vod = topShelfVodCards(progressRows(app.user), now: nowMs()) }
+            if s.homeVod {
+                snap.vod = topShelfVodCards(progressRows(app.user), now: nowMs()) { id in
+                    app.providers.first { $0.id == id }.flatMap { app.login(for: $0) }
+                }
+            }
         }
         write(snap)
         // Wide logos would be cropped on the square card: fitted on a square once (as 581efe0), then written again.

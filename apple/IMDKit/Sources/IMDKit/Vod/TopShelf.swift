@@ -81,17 +81,21 @@ public struct TopShelfProgress: Equatable, Sendable {
     }
 }
 
-/// A picture the Top Shelf can load itself: a web address without a login placeholder (the app puts tokens back; the
-/// Top Shelf can't, and no secret goes into the shared defaults).
-public func topShelfImage(_ url: String?) -> String? {
+/// A picture the Top Shelf can load itself: a web address with no login placeholder left. `login` puts the playlist's
+/// login back (Plex posters carry X-Plex-Token, Jellyfin/Emby api_key): Cody chose Plex posters on the Top Shelf over
+/// keeping the token out of the App Group defaults (only this app and its Top Shelf can read them).
+public func topShelfImage(_ url: String?, login: Login? = nil) -> String? {
+    guard var u = url, u.hasPrefix("http://") || u.hasPrefix("https://") else { return nil }
+    if let login { u = withLogin(u, login) }
     // The placeholders as saved or percent-encoded (Plex image links carry "%7Eiptvp%7E").
-    guard let u = url, u.hasPrefix("http://") || u.hasPrefix("https://"), !u.contains("iptvp"), !u.contains("iptvu") else { return nil }
+    guard !u.contains("iptvp"), !u.contains("iptvu") else { return nil }
     return u
 }
 
 /// As Continue watching (WatchNext.cards): newest first, one card per title, movies left part-way and series with an
 /// episode in progress or watched in the last 30 days; at most `max`. Movies carry their position for the progress bar.
-public func topShelfVodCards(_ rows: [TopShelfProgress], now: Int64, max: Int = TOP_SHELF_MAX_VOD) -> [TopShelfCard] {
+public func topShelfVodCards(_ rows: [TopShelfProgress], now: Int64, max: Int = TOP_SHELF_MAX_VOD,
+                             login: (String) -> Login? = { _ in nil }) -> [TopShelfCard] {
     let recent = now - 30 * 24 * 3_600_000
     var seen = Set<String>()
     return rows.sorted { $0.at > $1.at }
@@ -99,7 +103,7 @@ public func topShelfVodCards(_ rows: [TopShelfProgress], now: Int64, max: Int = 
         .filter { ($0.kind == .movie && !$0.completed) || ($0.kind == .series && (!$0.completed || $0.at > recent)) }
         .prefix(max)
         .map { r in
-            TopShelfCard(title: r.title, image: topShelfImage(r.poster), positionMs: r.kind == .movie ? r.positionMs : 0,
+            TopShelfCard(title: r.title, image: topShelfImage(r.poster, login: login(r.provider)), positionMs: r.kind == .movie ? r.positionMs : 0,
                          durationMs: r.kind == .movie ? r.durationMs : 0,
                          link: TopShelfTarget.title(provider: r.provider, kind: r.kind, remoteId: r.remoteId).url.absoluteString)
         }

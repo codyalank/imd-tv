@@ -32,6 +32,12 @@ final class TopShelfTests: XCTestCase {
         XCTAssertEqual(TopShelfTarget(url: URL(string: cards[0].link)!), .title(provider: "p", kind: .series, remoteId: "s1"))
         XCTAssertNil(topShelfImage("http://plex/photo?X-Plex-Token=%7Eiptvp%7E"))
         XCTAssertNil(topShelfImage("file:///x.png"))
+        // Plex posters: the playlist's token put back for the Top Shelf (Cody's call), never a placeholder left.
+        let plex = Login(username: "", password: "tok&en")
+        XCTAssertEqual(topShelfImage("http://plex/photo?url=%2Fa&X-Plex-Token=%7Eiptvp%7E", login: plex), "http://plex/photo?url=%2Fa&X-Plex-Token=tok%26en")
+        XCTAssertEqual(topShelfImage("http://jf/Items/1/Images/Primary?api_key=\(PASS_TOKEN)", login: plex), "http://jf/Items/1/Images/Primary?api_key=tok%26en")
+        let withPoster = topShelfVodCards([row(.movie, "m3", at: now - 2, done: false, poster: "http://plex/photo?X-Plex-Token=\(PASS_TOKEN)")], now: now) { _ in plex }
+        XCTAssertEqual(withPoster.first?.image, "http://plex/photo?X-Plex-Token=tok%26en")
         let many = (0..<15).map { row(.movie, "x\($0)", at: now - Int64($0), done: false) }
         XCTAssertEqual(topShelfVodCards(many, now: now).count, TOP_SHELF_MAX_VOD)
     }
