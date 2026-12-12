@@ -20,7 +20,7 @@ class JellyfinSourceTest {
     private val server = MockWebServer()
     private val pages = mutableListOf<String>()
     private val writes = mutableListOf<String>()
-    private val auth = """MediaBrowser Client="IMD TV", Device="TV", DeviceId="dev", Version="1""""
+    private val auth = """MediaBrowser Client="House TV", Device="TV", DeviceId="dev", Version="1""""
 
     // Shapes as Jellyfin's demo server (12.4) returns them (2026-11-22), trimmed.
     private val views = """{"Items":[{"Id":"mv","Name":"Movies","CollectionType":"movies"},{"Id":"xx","Name":"Adult","CollectionType":"movies"},

@@ -41,7 +41,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,24 +50,25 @@ import org.imdtv.iptvtv.R
 import org.imdtv.iptvtv.ui.MenuFrame
 import org.imdtv.iptvtv.ui.MenuItem
 
-const val SUPPORT_URL = "https://ko-fi.com/majorleeevil"
-const val SUPPORT_LABEL = "ko-fi.com/majorleeevil"
-const val WEBSITE_LABEL = "imd-tv.com"
+const val WEBSITE_LABEL = "codylab.net"
 const val WEBSITE_URL = "https://$WEBSITE_LABEL/"
-const val SITE_LABEL = "majorleeevil.github.io/imd-tv"
-const val SITE_URL = "https://$SITE_LABEL/"
-const val CONTACT_EMAIL = "support@imd-tv.com"
+const val SITE_LABEL = "github.com/codyalank/imd-tv"
+const val SITE_URL = "https://$SITE_LABEL"
+const val UPSTREAM_LABEL = "imd-tv.com"
+const val UPSTREAM_URL = "https://$UPSTREAM_LABEL/"
+const val CONTACT_EMAIL = "cody@codylab.net"
 
-/** Settings › About: version, website, source, licence, contact, and the quiet Support IMD TV entry. */
+/** Settings › About: version, website, source, licence, contact, and the upstream attribution for GPL compliance. */
 @Composable
 fun AboutRows(first: Modifier) {
     VersionRow(first)
-    QrRow(stringResource(R.string.set_b_website), stringResource(R.string.set_b_website_expl), WEBSITE_LABEL, R.drawable.website_qr, WEBSITE_LABEL)
-    QrRow(stringResource(R.string.set_b_source), stringResource(R.string.set_b_source_expl), SITE_LABEL, R.drawable.site_qr, SITE_LABEL)
+    QrRow(stringResource(R.string.set_b_website), stringResource(R.string.set_b_website_expl), WEBSITE_LABEL, WEBSITE_URL, WEBSITE_LABEL)
+    QrRow(stringResource(R.string.set_b_source), stringResource(R.string.set_b_source_expl), SITE_LABEL, SITE_URL, SITE_LABEL)
     SettingRow(stringResource(R.string.set_b_licence), stringResource(R.string.set_b_licence_expl), "GPL-3.0") {}
     SettingRow(stringResource(R.string.set_b_contact), stringResource(R.string.set_b_contact_expl), CONTACT_EMAIL) {}
     SendLogsRow()
-    QrRow(stringResource(R.string.set_b_support), stringResource(R.string.set_b_support_expl), null, R.drawable.support_qr, SUPPORT_LABEL)
+    // GPL attribution: this is a fork of IMD TV, kept visible so the licence and upstream credit are honoured.
+    QrRow(stringResource(R.string.set_b_based_on), stringResource(R.string.set_b_based_on_expl), UPSTREAM_LABEL, UPSTREAM_URL, UPSTREAM_LABEL)
 }
 
 /** Version: OK opens the update prompt when there is one, else checks GitHub now. */
@@ -94,15 +94,16 @@ private fun VersionRow(first: Modifier) {
     }
 }
 
-/** A row whose OK shows a QR code for [label] (a TV has no browser) with the address written out. Never prompts. */
+/** A row whose OK shows a QR code for [url] (a TV has no browser) with the address written out. Never prompts. */
 @Composable
-private fun QrRow(title: String, explanation: String, value: String?, qr: Int, label: String) {
+private fun QrRow(title: String, explanation: String, value: String?, url: String, label: String) {
     var open by remember { mutableStateOf(false) }
+    val img = remember(url) { qrImage(url) }
     SettingRow(title, explanation, value) { open = true }
     if (open) MenuFrame(title, onDismiss = { open = false }) { first ->
         Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
             // The QR is drawn at 1 px per module: scale without smoothing or phones can't read it.
-            Image(ImageBitmap.imageResource(qr), contentDescription = stringResource(R.string.set_b_qr_for, label), filterQuality = FilterQuality.None,
+            Image(img, contentDescription = stringResource(R.string.set_b_qr_for, label), filterQuality = FilterQuality.None,
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Color.White).padding(12.dp).size(200.dp))
         }
         Text(stringResource(R.string.set_b_scan_visit, label), fontSize = 15.sp, color = Color.White, textAlign = TextAlign.Center,
@@ -182,7 +183,7 @@ fun SendLogsPage(extraSecrets: List<String> = emptyList(), onClose: () -> Unit) 
                 val c = app.container
                 val providers = c.db.providerDao().all()
                 val (prev, cur) = LogCollector.read(ctx)
-                val header = "IMD TV ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})\n${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}\n" +
+                val header = "House TV ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})\n${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}\n" +
                     "Theme: ${c.settings.settings.first().theme}\nPlaylists: ${providers.size} ${providers.map { it.type }}\n\n"
                 // Stalker passwords hold "serial\ndeviceId": each line is a secret.
                 val secrets = (providers.flatMap { listOfNotNull(it.username, it.password) } + extraSecrets).flatMap { it.lines() }

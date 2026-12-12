@@ -146,7 +146,7 @@
     <string name="multi_hint">OK op een tegel › Zender toevoegen · Terug om te sluiten</string>
     <string name="multi_add_channel">Zender toevoegen</string>
     <string name="multi_locked">Vergrendeld</string>
-    <string name="crash_title">IMD TV is gestopt tijdens het opstarten. Kopieer de details hieronder naar een GitHub-issue.</string>
+    <string name="crash_title">House TV is gestopt tijdens het opstarten. Kopieer de details hieronder naar een GitHub-issue.</string>
     <string name="crash_copy">Kopiëren</string>
     <string name="crash_open_anyway">Toch openen</string>
     <string name="live_picker_now">Nu: %1$s</string>
