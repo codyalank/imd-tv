@@ -733,17 +733,21 @@ struct SettingsBuilder {
     private func aboutGroup() -> [SRow] {
         let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
-        var r = [Rows.action("ab.version", S.s("set_b_version"), "House TV for Apple TV (\(build))", value: v) {}]
+        let fullVersion = "\(v)+house.\(build)"
+        var r = [Rows.action("ab.version", S.s("set_b_version"), "House TV for Apple TV (\(build))", value: fullVersion) {}]
         func qr(_ id: String, _ title: String, _ expl: String, _ value: String?, _ url: String, _ label: String) {
             let on = m.open.contains(id)
             r.append(Rows.action(id, title, expl, value: value) { if on { m.open.remove(id) } else { m.open.insert(id) } })
             if on { r.append(.qr(id + ".qr", qrImage(url), S.s("set_b_scan_visit", label))) }
         }
-        qr("about.web", S.s("set_b_website"), S.s("set_b_website_expl"), "imd-tv.com", "https://imd-tv.com/", "imd-tv.com")
-        qr("about.src", S.s("set_b_source"), S.s("set_b_source_expl"), "majorleeevil.github.io/imd-tv", "https://majorleeevil.github.io/imd-tv/", "majorleeevil.github.io/imd-tv")
+        qr("about.web", S.s("set_b_website"), S.s("set_b_website_expl"), "codylab.net", "https://codylab.net/", "codylab.net")
+        qr("about.src", S.s("set_b_source"), S.s("set_b_source_expl"), "github.com/codyalank/imd-tv", "https://github.com/codyalank/imd-tv", "github.com/codyalank/imd-tv")
         r.append(Rows.action("ab.licence", S.s("set_b_licence"), S.s("set_b_licence_expl"), value: "GPL-3.0") {})
-        r.append(Rows.action("ab.contact", S.s("set_b_contact"), S.s("set_b_contact_expl"), value: "support@imd-tv.com") {})
-        qr("about.support", S.s("set_b_support"), S.s("set_b_support_expl"), nil, "https://ko-fi.com/majorleeevil", "ko-fi.com/majorleeevil")
+        let email = "cody@codylab.net"
+        r.append(Rows.action("ab.contact", S.s("set_b_contact"), S.s("set_b_contact_expl"), value: email) {
+            Menus.shared.show(MenuSpec(title: email, items: [.init(label: "OK") { Menus.shared.close() }]))
+        })
+        qr("about.based_on", S.s("set_b_based_on"), S.s("set_b_based_on_expl"), "imd-tv.com", "https://imd-tv.com/", "imd-tv.com")
         return r
     }
 
