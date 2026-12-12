@@ -86,7 +86,7 @@ final class JellyfinSourceTests: XCTestCase {
         XCTAssertEqual(m.categoryRemoteId, "mv"); XCTAssertEqual(m.added, 1572836921000); XCTAssertEqual(m.rating, 5.7); XCTAssertEqual(m.year, 1976)
         XCTAssertFalse(m.streamUrl!.contains("tok"))
         XCTAssertEqual(withLogin(m.streamUrl!, Login(username: "uid", password: "tok")), "\(base)Videos/m0/stream?static=true&api_key=tok")
-        XCTAssertEqual(m.poster, "\(base)Items/m0/Images/Primary?maxWidth=300")
+        XCTAssertEqual(m.poster, "\(base)Items/m0/Images/Primary?maxWidth=600")
         XCTAssertNil(movies[2].poster) // no Primary image
     }
 

@@ -199,11 +199,11 @@ public actor JellyfinSource: PlaylistSource {
     nonisolated func image(_ i: JellyfinItem, _ w: Int) -> String? { i.hasPrimary ? url("/Items/\(encodeSegment(i.id))/Images/Primary", [("maxWidth", "\(w)")]) : nil }
     nonisolated func backdrop(_ i: JellyfinItem) -> String? { i.hasBackdrop ? url("/Items/\(encodeSegment(i.id))/Images/Backdrop", [("maxWidth", "1280")]) : nil }
     nonisolated func movie(_ i: JellyfinItem, _ cat: String?) -> Movie {
-        Movie(remoteId: i.id, categoryRemoteId: cat, name: i.name, poster: image(i, 300), year: i.year, rating: i.rating,
+        Movie(remoteId: i.id, categoryRemoteId: cat, name: i.name, poster: image(i, 600), year: i.year, rating: i.rating,
               streamUrl: stream(i.id), added: mediaServerMillis(i.created))
     }
     nonisolated func series(_ i: JellyfinItem, _ cat: String?) -> Series {
-        Series(remoteId: i.id, categoryRemoteId: cat, name: i.name, poster: image(i, 300), year: i.year, rating: i.rating, added: mediaServerMillis(i.created))
+        Series(remoteId: i.id, categoryRemoteId: cat, name: i.name, poster: image(i, 600), year: i.year, rating: i.rating, added: mediaServerMillis(i.created))
     }
     static func text(_ l: [String]) -> String? { l.isEmpty ? nil : l.joined(separator: ", ") }
 
