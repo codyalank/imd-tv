@@ -132,16 +132,17 @@ extension SyncSnapshot {
     /// A master's snapshot of the Apple TV's playlists. `active`: the provider in use.
     /// `edits` fills a playlist's channel and category edits (PlaylistEdits.export) before it goes out.
     ///
-    /// House TV: box-to-box sync is about house state, not credentials. Playlists hosted on Dispatcharr are left out
-    /// (the follower never copies the master's curated list), and no logins travel with the snapshot at all — a
-    /// follower that wants a provider logs into its own copy.
+    /// House TV: box-to-box sync is about house state, so playlists hosted on Dispatcharr are left out (the follower
+    /// never copies the master's curated list). Within Cody's own house we DO want the non-Dispatcharr logins to ride
+    /// along — a follower needs USA4K's XC login to actually watch the full channel list. A follower using its own
+    /// provider (Dad's XC, say) signs in with that; sync just carries whatever the master has. Dispatcharr's own login
+    /// never travels because its playlist is dropped above, so its secret is never looked up.
     public static func make(providers: [(provider: Provider, secret: ProviderSecret)], settings: BSettings, active: String?,
                             edits: ((Provider, inout BPlaylist) -> Void)? = nil) -> SyncSnapshot {
         let kept = providers.filter { p, s in
             !isExcludedByHost(s.url) && !isExcludedByHost(p.server)
         }
-        // Credentials never cross boxes: every login is nil. M3U links go out with their `~iptvu~`/`~iptvp~` placeholders.
-        let logins: [SLogin?] = Array(repeating: nil, count: kept.count)
+        let logins: [SLogin?] = kept.map { _, s in s.login.map { SLogin(username: $0.username, password: $0.password) } }
         let playlists = kept.map { p, s in
             var b = BPlaylist(provider: p, secret: s)
             edits?(p, &b)
