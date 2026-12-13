@@ -165,12 +165,11 @@ private struct SettingsContent: View {
                 // No focus engine, so no ScrollView: the page shows from row `first`, kept so the cursor stays in view.
                 let first = firstShown(rows, fi, page)
                 VStack(alignment: .leading, spacing: 6.dp) {
-                    if first == 0 {
-                        if case .group = page, sync.state.role == .FOLLOWER, let master = sync.state.master {
-                            Text(S.s("set_b_following", master.name)).font(.inter(14)).foregroundStyle(theme.colors.muted.color)
-                        }
-                        Text(b.title(page)).font(.inter(20)).foregroundStyle(.white).padding(.top, 6.dp).padding(.bottom, 18.dp)
+                    // The header stays put — the row window scrolls under it, the title does not scroll away.
+                    if case .group = page, sync.state.role == .FOLLOWER, let master = sync.state.master {
+                        Text(S.s("set_b_following", master.name)).font(.inter(14)).foregroundStyle(theme.colors.muted.color)
                     }
+                    Text(b.title(page)).font(.inter(20)).foregroundStyle(.white).padding(.top, 6.dp).padding(.bottom, 18.dp)
                     ForEach(rows[first..<min(rows.count, first + 40)]) { r in
                         SettingRowView(row: r, focused: m.inRows && r.id == focusedId)
                     }
@@ -208,7 +207,7 @@ private struct SettingsContent: View {
         guard let fi, !rows.isEmpty else { return 0 }
         let avail = 444.0
         var first = min(m.scroll[page.key] ?? 0, fi)
-        func used(_ a: Int) -> Double { (a == 0 ? 56 : 0) + rows[a...min(fi + 1, rows.count - 1)].reduce(0) { $0 + height($1) } }
+        func used(_ a: Int) -> Double { 56 + rows[a...min(fi + 1, rows.count - 1)].reduce(0) { $0 + height($1) } }
         while first < fi, used(first) > avail { first += 1 }
         // Notes right above the cursor's row come into view with it.
         return first
