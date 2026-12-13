@@ -273,12 +273,19 @@ extension SettingsBuilder {
     // MARK: Categories ›
 
     private func categoriesPage() -> [SRow] {
-        [
+        let confirmClear = m.confirm.contains("ca.recent.clear")
+        return [
             Rows.page("ca.langs", S.s("set_a_page_languages"), S.s("set_a_page_languages_expl")) { m.push(.sub(.languages)) },
             Rows.page("ca.yours", S.s("set_a_page_your_categories"), S.s("set_a_page_your_categories_expl"), value: "\(edits.groups.count)") { m.push(.sub(.yourCategories)) },
             Rows.page("ca.provider", S.s("set_a_page_provider_categories"), S.s("set_a_page_provider_categories_expl")) { m.push(.sub(.providerCategories)) },
             Rows.page("ca.cleanup", S.s("set_a_page_category_cleanup"), S.s("set_a_page_category_cleanup_expl")) { m.push(.sub(.categoryCleanup)) },
             Rows.toggle("ca.recent", S.s("set_a_recently_watched"), S.s("set_a_recently_watched_expl"), s.showRecent) { on in set { $0.showRecent = on }; live.reload() },
+            Rows.action("ca.recent.clear", "Clear recently watched",
+                        confirmClear ? "Press OK again to clear every recently-watched channel." : "Empty the Recently watched rail.",
+                        value: confirmClear ? "Confirm" : nil) {
+                if confirmClear { m.confirm.remove("ca.recent.clear"); live.clearRecents(); m.say("Recently watched cleared") }
+                else { m.confirm.insert("ca.recent.clear") }
+            },
             Rows.toggle("ca.jump", S.s("set_a_rail_hold_jump"), S.s("set_a_rail_hold_jump_expl"), s.railHoldJump) { on in set { $0.railHoldJump = on } },
         ]
     }

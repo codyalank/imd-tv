@@ -45,6 +45,8 @@ final class UserStore: ObservableObject {
         }
         save()
     }
+    /// Clear every recently-watched entry (Settings › Channels › Clear recently watched).
+    func clearRecents() { data.recents = [:]; save() }
     /// Newest first.
     var recentKeys: [String] { data.recents.sorted { $0.value > $1.value }.map(\.key) }
     /// The channel edits kept here before EditsStore, handed over once and cleared.

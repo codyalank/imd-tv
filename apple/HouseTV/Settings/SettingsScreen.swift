@@ -149,19 +149,27 @@ private struct SettingsContent: View {
         ZStack(alignment: .topLeading) {
             ThemeBackground()
             HStack(alignment: .top, spacing: 32.dp) {
-                VStack(alignment: .leading, spacing: 4.dp) {
-                    Text(S.s("set_b_settings")).font(.inter(26, .semibold)).foregroundStyle(.white).padding(.bottom, 16.dp)
-                    ForEach(SettingsGroup.allCases, id: \.self) { g in
-                        let f = !m.inRows && g == m.group
-                        Text(g.label).font(.inter(15))
-                            .foregroundStyle(f ? Color.black : g == m.group ? .white : theme.colors.muted.color)
-                            .padding(.horizontal, 14.dp).padding(.vertical, 9.dp)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(RoundedRectangle(cornerRadius: 8.dp, style: .continuous).fill(f ? Color.white : g == m.group ? Color(argb: 0x1FFFFFFF) : .clear))
-                            .appleFocus(f, radius: 8, lift: .row, tilts: false)
+                ScrollViewReader { proxy in
+                    ScrollView(.vertical, showsIndicators: false) {
+                        VStack(alignment: .leading, spacing: 4.dp) {
+                            Text(S.s("set_b_settings")).font(.inter(26, .semibold)).foregroundStyle(.white).padding(.bottom, 16.dp)
+                            ForEach(SettingsGroup.allCases, id: \.self) { g in
+                                let f = !m.inRows && g == m.group
+                                Text(g.label).font(.inter(15))
+                                    .foregroundStyle(f ? Color.black : g == m.group ? .white : theme.colors.muted.color)
+                                    .padding(.horizontal, 14.dp).padding(.vertical, 9.dp)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(RoundedRectangle(cornerRadius: 8.dp, style: .continuous).fill(f ? Color.white : g == m.group ? Color(argb: 0x1FFFFFFF) : .clear))
+                                    .appleFocus(f, radius: 8, lift: .row, tilts: false)
+                                    .id(g)
+                            }
+                        }
                     }
+                    .frame(width: 260.dp)
+                    .frame(maxHeight: .infinity)
+                    .onAppear { proxy.scrollTo(m.group, anchor: .center) }
+                    .onChange(of: m.group) { _, g in withAnimation { proxy.scrollTo(g, anchor: .center) } }
                 }
-                .frame(width: 260.dp, alignment: .topLeading)
                 // No focus engine, so no ScrollView: the page shows from row `first`, kept so the cursor stays in view.
                 let first = firstShown(rows, fi, page)
                 VStack(alignment: .leading, spacing: 6.dp) {
@@ -176,10 +184,10 @@ private struct SettingsContent: View {
                 }
                 .padding(.trailing, 72.dp)
                 .frame(maxWidth: .infinity, alignment: .topLeading)
-                .frame(height: 440.dp, alignment: .topLeading)
                 .clipped()
             }
             .padding(48.dp)
+            .frame(width: 960.dp, height: 540.dp, alignment: .topLeading)
             if firstShown(rows, fi, page) == 0 {
                 Image("logo").resizable().scaledToFit().frame(width: 64.dp, height: 64.dp)
                     .frame(maxWidth: .infinity, alignment: .trailing).padding(.top, 24.dp).padding(.trailing, 48.dp)
@@ -188,6 +196,7 @@ private struct SettingsContent: View {
                 InfoBar(text: n).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom).padding(.bottom, 40.dp)
             }
         }
+        .frame(width: 960.dp, height: 540.dp, alignment: .topLeading)
         .onAppear { m.start(route) }
         .onKeys { e in key(e) }
     }
@@ -198,15 +207,15 @@ private struct SettingsContent: View {
         func lines(_ s: String, _ per: Int) -> Double { s.isEmpty ? 0 : Double(s.split(separator: "\n", omittingEmptySubsequences: false).reduce(0) { $0 + max(1, ($1.count + per - 1) / per) }) }
         switch r.kind {
         case .row:
-            // SwiftUI inflates nominal font sizes to line-height. Measured: 1-line title+expl ≈ 130, 2-line variants scale.
-            // Padding is 12.dp vertical = 24 pts each side = 48 total. Title line ~30 pts, expl line ~22 pts (incl. 2 pt spacing).
+            // Measured on-device: 1-line title + 1-line expl renders ≈ 130 pts; 2-line title variants ≈ 165 pts.
+            // The visible padding is bigger than 12.dp*2 suggests (shape + focus lift effects), so keep a generous base.
             let titleLines = max(1, min(2, lines(r.title, 60)))
             let explLines = min(3, lines(r.expl, 85))
-            let explBlock = explLines > 0 ? 2 + 22 * explLines : 0
-            return 48 + 30 * titleLines + explBlock
-        case .note: return 22 * max(1, lines(r.title, 95)) + 12
-        case .heading: return 44
-        case .qr: return 260
+            let explBlock = explLines > 0 ? 2 + 24 * explLines : 0
+            return 78 + 28 * titleLines + explBlock
+        case .note: return 24 * max(1, lines(r.title, 95)) + 16
+        case .heading: return 48
+        case .qr: return 280
         }
     }
 

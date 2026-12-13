@@ -561,8 +561,11 @@ struct CategoryRail: View {
 
     var body: some View {
         let items = vm.rail ?? []
-        // Docked: as many rows as its height holds; keeps the focused (or current) category in view.
-        let visible = docked ? max(1, Int((height / 2 - 24) / 36)) : 13
+        // Row renders ~85 pts (14-pt text + 8.dp vertical padding + 3.dp spacing); each dp = 2 pts, so ~42.5 dp per row.
+        // Header + hint + outer padding eats ~100 dp undocked, ~24 dp docked.
+        let overhead: CGFloat = docked ? 24 : 100
+        let perRow: CGFloat = 42
+        let visible = max(1, Int((height / 2 - overhead) / perRow))
         let current = items.firstIndex { $0.entry.key == vm.entry?.key } ?? 0
         let first = max(0, min((index >= 0 ? index : current) - 3, items.count - visible))
         VStack(alignment: .leading, spacing: 0) {

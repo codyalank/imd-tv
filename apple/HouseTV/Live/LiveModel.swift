@@ -647,6 +647,14 @@ final class LiveModel: ObservableObject {
         }
     }
 
+    /// Clear the Recently-watched rail (Settings › Channels › Clear recently watched).
+    func clearRecents() {
+        user.clearRecents()
+        recents = []
+        recentProgrammes = [:]
+        reload()
+    }
+
     func zapBy(_ delta: Int) {
         guard listingKey == entry?.key, let cur = focused?.id, let id = zap(channels.map(\.id), cur, delta),
               let ch = channels.first(where: { $0.id == id }), ch.id != cur else { return }
