@@ -38,6 +38,15 @@ class HousePrefs(context: Context) {
         return changed
     }
 
+    /**
+     * Follower-only TV: no provider UI at all, House is the only tab. Forced on by provisioning
+     * (`am start … --ez follower_only true`) for kids' TVs / Dad's house where no local provider is wanted. Even
+     * without the override a box with zero playlists runs follower-only by itself — this pref only PINS it on.
+     */
+    var followerOnly: Boolean
+        get() = p.getBoolean(KEY_FOLLOWER_ONLY, false)
+        set(v) = p.edit().putBoolean(KEY_FOLLOWER_ONLY, v).apply()
+
     /** The relay's address; null = find it over mDNS (_housechannel._tcp). */
     var serverOverride: String?
         get() = p.getString(KEY_SERVER, null)?.ifBlank { null }
@@ -63,6 +72,7 @@ class HousePrefs(context: Context) {
         private const val KEY_SERVER = "server"
         private const val KEY_OPEN_ON_START = "open_on_start"
         private const val KEY_ENABLED = "enabled"
+        private const val KEY_FOLLOWER_ONLY = "follower_only"
         private const val KEY_SOFTWARE_SPEED = "software_speed"
     }
 }

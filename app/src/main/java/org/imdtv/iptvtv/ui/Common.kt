@@ -67,12 +67,15 @@ enum class Tab(val label: String, @androidx.annotation.DrawableRes val icon: Int
 }
 
 /** The main menu's entries: Recordings only while recording is switched on, SportsHub unless hidden in its settings,
- *  House (House Channel) unless switched off. */
+ *  House (House Channel) unless switched off. In follower-only mode (no provider / forced by provisioning) only House
+ *  and Settings are shown; adding a playlist later brings the full UI back by itself. */
 /** Movies & Series › Show Movies & Series tabs (#95), kept in step with the setting by MainActivity. */
 var vodTabsOn by androidx.compose.runtime.mutableStateOf(true)
 
-fun visibleTabs(recordingOn: Boolean, sportsOn: Boolean = false, houseOn: Boolean = false): List<Tab> =
-    Tab.entries.filter { (it != Tab.RECORDINGS || recordingOn) && (it != Tab.SPORTS || sportsOn) && (it != Tab.HOUSE || houseOn) && (vodTabsOn || (it != Tab.MOVIES && it != Tab.SERIES)) }
+fun visibleTabs(recordingOn: Boolean, sportsOn: Boolean = false, houseOn: Boolean = false, followerOnly: Boolean = false): List<Tab> {
+    if (followerOnly) return listOf(Tab.HOUSE, Tab.SETTINGS)
+    return Tab.entries.filter { (it != Tab.RECORDINGS || recordingOn) && (it != Tab.SPORTS || sportsOn) && (it != Tab.HOUSE || houseOn) && (vodTabsOn || (it != Tab.MOVIES && it != Tab.SERIES)) }
+}
 
 /** A D-pad focusable, OK-clickable box that tells its content whether it has focus. */
 @Composable

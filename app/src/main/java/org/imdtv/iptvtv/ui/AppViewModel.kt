@@ -40,6 +40,8 @@ sealed interface Screen {
     data object Loading : Screen
     /** Add a playlist, or edit [editId]. */
     data class Setup(val editId: Long? = null) : Screen
+    /** First-run for a follower-only TV: two fields (relay URL + room name), no playlist. */
+    data object FollowerSetup : Screen
     data class Settings(val group: org.imdtv.iptvtv.ui.settings.SettingsGroup = org.imdtv.iptvtv.ui.settings.SettingsGroup.PLAYLISTS) : Screen
     data object Live : Screen
     data object Vod : Screen
@@ -70,8 +72,10 @@ fun rootBack(top: Screen, menuFocused: Boolean, hintShowing: Boolean, confirmExi
 }
 
 /** The screens at launch; the Player's title is filled in once the channel has loaded. */
-fun startStack(hasProvider: Boolean, s: AppSettings, lastChannelExists: Boolean): List<Screen> = when {
-    !hasProvider -> listOf(Screen.Setup())
+fun startStack(hasProvider: Boolean, s: AppSettings, lastChannelExists: Boolean, followerOnly: Boolean = false): List<Screen> = when {
+    // No playlists configured → follower-first-run with two fields (relay + room). A box with a playlist already on
+    // it but follower_only forced goes straight to House, handled by MainActivity's openHouse() path.
+    !hasProvider -> listOf(Screen.FollowerSetup)
     s.lastChannelOnStart && s.lastLiveChannelId != null && lastChannelExists -> listOf(Screen.Live, Screen.Player("", live = true))
     else -> listOf(Screen.Live)
 }
@@ -100,6 +104,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val tab = MutableStateFlow(Tab.LIVE)
     val form = MutableStateFlow(FormState())
     val settings: StateFlow<AppSettings> = c.settings.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
+    /**
+     * Follower-only mode: no provider UI, only House and Settings. True when the provisioning override is on, or when
+     * the box has zero playlists. Adding a playlist later flips it back to false and the full UI reappears.
+     */
+    val followerOnly: StateFlow<Boolean> = c.db.providerDao().observeAll()
+        .map { c.housePrefs.followerOnly || it.isEmpty() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, c.housePrefs.followerOnly)
     /** Set once at launch when the app opens full screen on the last channel; the activity hands it to LiveViewModel. */
     val startChannel = MutableStateFlow<ChannelEntity?>(null)
     private var hasProvider = false
@@ -129,7 +140,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val s = c.settings.settings.first().let { if (link == org.imdtv.iptvtv.home.WatchNext.LIVE) it.copy(lastChannelOnStart = true) else it }
             // Must belong to the active playlist: the id may be left over from one since switched or deleted.
             val last = s.lastLiveChannelId?.let { c.db.channelDao().get(it) }?.takeIf { it.providerId == active }
-            val start = startStack(hasProvider, s, last != null)
+            val fo = c.housePrefs.followerOnly || !hasProvider
+            val start = startStack(hasProvider, s, last != null, fo)
             if (start.last() is Screen.Player && last != null) {
                 startChannel.value = last
                 stack.value = listOf(Screen.Live, Screen.Player(last.displayName(org.imdtv.iptvtv.data.catalogue.channelStrip(c.db.providerDao().get(last.providerId)?.nameStrip, s.removeNameSymbols)), live = true))
@@ -137,7 +149,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 stack.value = start
             }
             // House TV: open straight into House Channel (also on boot, with start-on-boot), or when ADB asked for it.
-            if (c.housePrefs.openOnStart || houseRequested) { openHouse(); return@launch }
+            // Follower-only TVs with a playlist already on them (provisioning override) go straight to House too.
+            if (c.housePrefs.openOnStart || houseRequested || (fo && hasProvider)) { openHouse(); return@launch }
             val (kind, id) = org.imdtv.iptvtv.home.WatchNext.vodTarget(link) ?: return@launch
             val item = (if (kind == Kind.MOVIE) c.db.movieDao().byIds(listOf(id)).firstOrNull()?.item() else c.db.seriesDao().byIds(listOf(id)).firstOrNull()?.item())
             if (item != null && hasProvider) { tab.value = if (kind == Kind.MOVIE) Tab.MOVIES else Tab.SERIES; stack.value = listOf(Screen.Vod, Screen.Detail(item)) }
@@ -161,6 +174,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun addPlaylist() { resetForm(); push(Screen.Setup()) }
+
+    /** First run on a follower-only TV: the user has entered the relay URL and a room name — save and open House. */
+    fun finishFollowerSetup(server: String, roomName: String) {
+        val cleanServer = server.trim().trimEnd('/')
+        val cleanName = roomName.trim().take(40)
+        c.housePrefs.serverOverride = cleanServer.ifBlank { null }
+        if (!cleanName.isBlank()) c.housePrefs.roomName = cleanName
+        // No provider needed — jump out of the FollowerSetup root into House.
+        stack.value = listOf(Screen.Live, Screen.House)
+    }
 
     /** An import left running in the background (an edit) keeps its progress. */
     private fun resetForm() { if (!form.value.busy) form.value = FormState() }

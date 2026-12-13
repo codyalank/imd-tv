@@ -238,13 +238,14 @@ class MainActivity : ComponentActivity() {
                     app.selectTab(t)
                 }
                 val houseOn = remember { (application as IptvApp).container.housePrefs.enabled }
+                val followerOnly by app.followerOnly.collectAsState()
                 val nav = @androidx.compose.runtime.Composable {
                     TopNav(tab, onSelect = selectTab, Modifier.onFocusChanged { menuFocused = it.hasFocus }, menuFocus,
                         showClock = settings.showDateTime,
                         showDate = settings.showDate,
                         // Glass themes' guide shows it on its hint line instead (LiveGuideScreen).
                         pingMs = pingMs.takeUnless { tab == Tab.LIVE && settings.theme in listOf(ThemeId.CELESTIAL_GLASS, ThemeId.LIQUID_GLASS) },
-                        tabs = org.imdtv.iptvtv.ui.visibleTabs(settings.recordingOn, settings.sportsTab, houseOn),
+                        tabs = org.imdtv.iptvtv.ui.visibleTabs(settings.recordingOn, settings.sportsTab, houseOn, followerOnly),
                         playlist = live.playlistName.collectAsState().value.takeIf { settings.playlistInGuide && tab == Tab.LIVE })
                 }
                 val themeId = LocalTheme.current.id
@@ -310,6 +311,11 @@ class MainActivity : ComponentActivity() {
                     CompositionLocalProvider(org.imdtv.iptvtv.ui.live.LocalHoldPreview provides (leaving != null)) { when (top) {
                         Screen.Loading -> Unit
                         is Screen.Setup -> Box(Modifier.sportsBackground()) { ProviderFormScreen(app, settingsVm, top.editId) }
+                        Screen.FollowerSetup -> org.imdtv.iptvtv.house.FollowerSetupScreen(
+                            initialServer = (application as IptvApp).container.housePrefs.serverOverride,
+                            initialRoom = (application as IptvApp).container.housePrefs.roomName,
+                            onSave = app::finishFollowerSetup,
+                        )
                         is Screen.Settings -> SettingsScreen(settingsVm, onAddPlaylist = app::addPlaylist, onEditPlaylist = app::editPlaylist,
                             onDeletePlaylist = app::deletePlaylist, onUsePlaylist = { live.resetForPlaylistSwitch(); app.usePlaylist(it) }, initialGroup = top.group)
                         Screen.Live, Screen.Vod -> if (themeId == ThemeId.GAMESTATION) {
@@ -419,7 +425,8 @@ class MainActivity : ComponentActivity() {
     /**
      * House Channel from ADB: `--es room_id <uuid> --es room_name <name> --es server <url>` provisions the room (id and
      * name only on an unnamed TV), `--ez house true` opens House. Either opens House. `--ez house_on_boot true|false`
-     * makes this a dedicated House screen (start on boot + open House on start).
+     * makes this a dedicated House screen (start on boot + open House on start). `--ez follower_only true|false` pins
+     * follower-only mode (hide Live/Movies/Series/Search tabs; stay there even after adding a playlist).
      */
     private fun houseIntent(i: android.content.Intent?) {
         if (i == null) return
@@ -432,9 +439,15 @@ class MainActivity : ComponentActivity() {
             (application as IptvApp).container.housePrefs.openOnStart = on
             lifecycleScope.launch { (application as IptvApp).container.settings.update { it.copy(startOnBoot = on) } }
         }
+        // `--ez follower_only true`: pure controller (kids' TVs / Dad's house). Pinned on; adding a playlist later won't flip it.
+        var followerOnlyApplied = false
+        if (i.hasExtra("follower_only")) {
+            (application as IptvApp).container.housePrefs.followerOnly = i.getBooleanExtra("follower_only", false)
+            followerOnlyApplied = (application as IptvApp).container.housePrefs.followerOnly
+        }
         // Once per intent: an activity re-created later (playlist added, language) gets the same intent back.
-        listOf("room_id", "room_name", "server", "house", "house_on_boot").forEach(i::removeExtra)
-        if (provisioned || wantHouse) {
+        listOf("room_id", "room_name", "server", "house", "house_on_boot", "follower_only").forEach(i::removeExtra)
+        if (provisioned || wantHouse || followerOnlyApplied) {
             app.houseRequested = true
             if (app.stack.value != listOf(Screen.Loading)) app.openHouse()
         }

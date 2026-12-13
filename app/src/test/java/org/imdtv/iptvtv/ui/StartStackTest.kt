@@ -14,7 +14,7 @@ class StartStackTest {
         assertEquals(listOf(Screen.Live), startStack(true, AppSettings(lastLiveChannelId = 5), lastChannelExists = false))
     }
 
-    @Test fun noProviderShowsSetup() = assertEquals(listOf(Screen.Setup()), startStack(false, AppSettings(lastLiveChannelId = 5), true))
+    @Test fun noProviderShowsFollowerSetup() = assertEquals(listOf(Screen.FollowerSetup), startStack(false, AppSettings(lastLiveChannelId = 5), true))
 
     @Test fun theOpeningLogoOnlyWhereNoChannelStartsAtOnce() {
         assertEquals(false, opensWithLogo(startStack(true, AppSettings(lastLiveChannelId = 5), true)))

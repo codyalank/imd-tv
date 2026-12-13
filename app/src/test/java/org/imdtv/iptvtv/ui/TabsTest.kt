@@ -12,4 +12,9 @@ class TabsTest {
     @Test fun houseHiddenUnlessOn() = assertFalse(Tab.HOUSE in visibleTabs(true, true))
     @Test fun houseAfterLive() =
         assertEquals(listOf(Tab.SEARCH, Tab.LIVE, Tab.HOUSE, Tab.MOVIES, Tab.SERIES, Tab.SETTINGS), visibleTabs(false, false, houseOn = true))
+    // Follower-only (pure controller / no playlist): only House and Settings — Live, Movies, Series, Search hidden.
+    @Test fun followerOnlyShowsHouseAndSettings() =
+        assertEquals(listOf(Tab.HOUSE, Tab.SETTINGS), visibleTabs(true, true, houseOn = true, followerOnly = true))
+    @Test fun followerOnlyWins() =
+        assertEquals(listOf(Tab.HOUSE, Tab.SETTINGS), visibleTabs(recordingOn = true, sportsOn = true, houseOn = false, followerOnly = true))
 }
