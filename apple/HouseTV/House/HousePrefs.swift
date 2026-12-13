@@ -41,10 +41,20 @@ final class HousePrefs {
         set { d.set(newValue, forKey: "open_on_start") }
     }
 
+    /// Follower-only mode: this box has no local provider of its own and only mirrors the house. The first-run screen
+    /// is a two-field "Relay URL + Room name" instead of the Add-playlist flow, and Live/Movies/Series/Search/Sports
+    /// are hidden — only House and Settings are reachable. A user who adds a playlist later gets the full UI back
+    /// (zero providers alone is treated as follower-only; `follower_only` persists an explicit choice or launch arg).
+    var followerOnly: Bool {
+        get { d.bool(forKey: "follower_only") }
+        set { d.set(newValue, forKey: "follower_only") }
+    }
+
     /// Developer provisioning (Android `--es room_id … --es room_name … --es server …`): launch arguments
     /// `-house_room_id <uuid> -house_room_name Bar -house_server http://…`. Room id and name only apply to an unnamed
     /// TV, so it can't hijack a configured room; the server always applies. Argument-domain values are volatile, so
-    /// they're written to the persistent keys explicitly.
+    /// they're written to the persistent keys explicitly. `-follower_only YES` forces follower-only even when a
+    /// playlist is already saved (same shape as the other launch flags).
     static func provisionFromLaunchArguments() {
         let d = UserDefaults.standard
         let args = ProcessInfo.processInfo.arguments
@@ -58,6 +68,12 @@ final class HousePrefs {
             if let id = arg("house_room_id"), id.count <= 64 { d.set(id, forKey: "room_id") }
             p.roomName = String(name.prefix(40))
             houseLog.info("provisioned room \(name, privacy: .public)")
+        }
+        // `-follower_only YES|NO`: honour alongside the other launch flags. Explicit NO clears a prior override.
+        if args.contains("-follower_only"), let raw = d.string(forKey: "follower_only")?.trimmingCharacters(in: .whitespaces) {
+            let on = ["YES", "yes", "true", "1"].contains(raw)
+            p.followerOnly = on
+            houseLog.info("provisioned follower_only \(on, privacy: .public)")
         }
     }
 }
