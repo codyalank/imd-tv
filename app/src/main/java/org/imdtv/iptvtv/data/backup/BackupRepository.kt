@@ -135,11 +135,14 @@ class BackupRepository(
         return BackupResult(applied, skipped, failed)
     }
 
-    /** The backup plus each playlist's login (M3U: the one in its address), for a sync follower. */
+    /**
+     * The backup plus each playlist's login (M3U: the one in its address), for a sync follower, with Dispatcharr
+     * playlists and every login stripped — followers mirror house state only (see [org.imdtv.iptvtv.data.sync.stripForFollower]).
+     */
     suspend fun syncSnapshot(): org.imdtv.iptvtv.data.sync.SyncSnapshot {
         val all = db.providerDao().all()
         val active = providers.activeProviderId.first()
-        return org.imdtv.iptvtv.data.sync.SyncSnapshot(
+        val full = org.imdtv.iptvtv.data.sync.SyncSnapshot(
             Backup(playlists = all.map { export(it) }, settings = BSettings.of(settings.settings.first())),
             all.map { p ->
                 if (p.type == ProviderType.M3U) m3uLogin(p.url)?.let { org.imdtv.iptvtv.data.sync.SLogin(it.username, it.password) }
@@ -147,6 +150,7 @@ class BackupRepository(
             },
             all.indexOfFirst { it.id == active }.takeIf { it >= 0 },
         )
+        return org.imdtv.iptvtv.data.sync.stripForFollower(full)
     }
 
     /**
@@ -155,24 +159,29 @@ class BackupRepository(
      * can't be downloaded here (e.g. a localhost address) is left out and named in [MirrorResult.failed]; the rest go on.
      */
     suspend fun mirror(s: org.imdtv.iptvtv.data.sync.SyncSnapshot, onPlaylist: (BPlaylist) -> Unit = {}, onStage: (SyncStage) -> Unit = {}, onProgress: (String) -> Unit): MirrorResult {
+        // Defence in depth: even if an older master sends Dispatcharr playlists or logins, this follower drops them.
+        // Existing Dispatcharr playlists already on this follower are left alone (not in `before` → not removed below).
+        val safe = org.imdtv.iptvtv.data.sync.stripForFollower(s)
         val before = db.providerDao().ids().toSet()
+        // Already-stored Dispatcharr playlists stay regardless of the master: never propagate, never prune.
+        val keepLocal = db.providerDao().all().filter { org.imdtv.iptvtv.data.sync.isDispatcharrUrl(it.url) }.map { it.id }.toSet()
         val failed = mutableListOf<String>()
         val guideBefore = guideInputs()
         val wasActive = providers.activeProviderId.first()
-        val ids = s.backup.playlists.mapIndexedNotNull { i, b ->
+        val ids = safe.backup.playlists.mapIndexedNotNull { i, b ->
             onPlaylist(b)
-            try { s.logins.getOrNull(i).let { i to put(b, it?.username, it?.password, mirror = true, onStage, onProgress).first } }
+            try { safe.logins.getOrNull(i).let { i to put(b, it?.username, it?.password, mirror = true, onStage, onProgress).first } }
             catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 failed += "${b.name} (${e.message ?: e::class.simpleName})"; null
             }
         }.toMap()
-        val keep = ids.values
+        val keep = ids.values.toSet() + keepLocal
         // The playlist in use here is going: switch to the master's (else remove() would pick the first by name).
-        if (wasActive !in keep) s.active?.let(ids::get)?.let { providers.setActive(it) }
+        if (wasActive !in keep) safe.active?.let(ids::get)?.let { providers.setActive(it) }
         db.providerDao().ids().filter { it !in keep }.forEach { providers.remove(it) }
-        restoreSettings(s.backup.settings)
-        return MirrorResult(keep.filter { it !in before }, failed, guideInputs() != guideBefore)
+        restoreSettings(safe.backup.settings)
+        return MirrorResult(ids.values.filter { it !in before }, failed, guideInputs() != guideBefore)
     }
 
     /** What EpgMatcher.rematch reads besides the catalogue: each playlist's guide sources and the guide settings. */
