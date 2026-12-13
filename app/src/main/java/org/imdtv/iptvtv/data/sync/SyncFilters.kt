@@ -24,20 +24,24 @@ fun isDispatcharrUrl(url: String?): Boolean {
 }
 
 /**
- * Filter a master's snapshot for a follower: drop any playlist whose URL points at Dispatcharr, and drop every stored
- * login (followers never learn provider credentials from the master).
+ * Filter a master's snapshot for a follower: drop any playlist whose URL points at Dispatcharr. Credentials for the
+ * remaining (non-Dispatcharr) playlists ride along so a fresh follower can actually watch them — within Cody's own
+ * house we DO want USA4K's XC login to flow master -> follower. A follower that wants its OWN provider (Dad's XC, say)
+ * signs in with that; sync just carries whatever the master has.
  *
  * The follower still reads house state (channel / VOD / room id) from the relay, which is the only synced thing a
- * follower needs. Existing Dispatcharr playlists already stored on a follower are left alone — only propagation is cut.
+ * follower needs for the room role itself. Existing Dispatcharr playlists already stored on a follower are left
+ * alone — only propagation is cut. Dispatcharr's login never travels because the Dispatcharr playlist is stripped
+ * above, so its index drops out of [keepIdx] and its login is never looked up.
  */
 fun stripForFollower(snapshot: SyncSnapshot): SyncSnapshot {
     val keepIdx = snapshot.backup.playlists.indices.filter { !isDispatcharrUrl(snapshot.backup.playlists[it].url) }
     val playlists = keepIdx.map { snapshot.backup.playlists[it] }
     val newActive = snapshot.active?.let { old -> keepIdx.indexOf(old).takeIf { it >= 0 } }
+    val logins = keepIdx.map { idx -> snapshot.logins.getOrNull(idx) }
     return snapshot.copy(
         backup = snapshot.backup.copy(playlists = playlists),
-        // No credentials cross boxes: every follower-synced playlist is logged in locally by the user.
-        logins = playlists.map { null },
+        logins = logins,
         active = newActive,
     )
 }

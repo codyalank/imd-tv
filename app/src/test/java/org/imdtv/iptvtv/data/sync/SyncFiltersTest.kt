@@ -41,7 +41,7 @@ class SyncFiltersTest {
         )
         val out = stripForFollower(snap)
         assertEquals(listOf("USA4K", "Stremio"), out.backup.playlists.map { it.name })
-        assertEquals(listOf<SLogin?>(null, null), out.logins) // no credentials cross boxes
+        assertEquals(listOf<SLogin?>(SLogin("u1", "p1"), SLogin("u3", "p3")), out.logins) // non-Dispatcharr logins ride along
         assertEquals(1, out.active) // reindexed past the dropped Dispatcharr entry
     }
 

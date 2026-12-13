@@ -274,8 +274,11 @@ class BackupTest {
         val a = env()
         val p = a.customise()
         val snap = a.backup.syncSnapshot()
-        // 2026-12-13: followers never learn provider credentials from the master.
-        assertEquals(listOf<org.imdtv.iptvtv.data.sync.SLogin?>(null), snap.logins)
+        // 2026-12-13 (revised): logins for non-Dispatcharr playlists DO cross boxes in sync — this is Cody's own house,
+        // and a fresh follower needs to actually be able to watch USA4K. Dispatcharr entries are stripped above so
+        // their index drops out of keepIdx and their login is never carried.
+        assertEquals(1, snap.logins.size)
+        assertEquals("s3cret-pw", snap.logins.single()?.password)
         val wire = org.imdtv.iptvtv.data.sync.decodeSnapshot(org.imdtv.iptvtv.data.sync.encodeSnapshot(snap))
 
         val b = env()
@@ -291,8 +294,8 @@ class BackupTest {
         b.backup.mirror(wire) {}
 
         assertEquals(listOf(q), b.db.providerDao().all().map { it.id })
-        // Password unchanged: mirror no longer propagates credentials, so b's existing login stays.
-        assertEquals("old-pw", b.db.providerDao().get(q)!!.password)
+        // Password now follows the master (mirror propagates non-Dispatcharr logins again).
+        assertEquals("s3cret-pw", b.db.providerDao().get(q)!!.password)
         assertEquals(synced, b.db.providerDao().get(q)!!.lastSync) // no re-download
         assertTrue(b.db.providerDao().get(gone) == null)
         assertEquals(listOf<Int?>(null), b.db.channelDao().byProvider(q).filter { it.remoteId == "3" }.map { it.sortOrder })
@@ -363,14 +366,14 @@ class BackupTest {
         assertTrue(links.getValue(bch.getValue("3").id).isNoGuide)
     }
 
-    @Test fun mirrorAddsNewPlaylistStrippedOfCredentials() = runTest {
+    @Test fun mirrorAddsNewPlaylistWithItsLogin() = runTest {
         val a = env()
         a.customise()
         val b = env()
         b.backup.mirror(a.backup.syncSnapshot()) {}
         val q = b.db.providerDao().all().single()
-        // 2026-12-13: credentials never cross boxes via sync — the follower adds the playlist without a login.
-        assertEquals(null to null, q.username to q.password)
+        // 2026-12-13 (revised): the follower adds the playlist WITH the master's login.
+        assertEquals("alice-user" to "s3cret-pw", q.username to q.password)
     }
 
     /** A fresh box: the switched-off playlist comes first in the backup, but isn't the one in use afterwards. */
