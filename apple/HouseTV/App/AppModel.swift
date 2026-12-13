@@ -290,6 +290,12 @@ final class AppModel: ObservableObject {
     /// House TV: the House tab and "Watch on the whole house" (Settings › House).
     var houseOn: Bool { defaults.object(forKey: "house.enabled") as? Bool ?? true }
 
+    /// Follower-only mode: this box is a pure House Channel mirror with no playlists of its own. True when either an
+    /// explicit setting / `-follower_only YES` launch flag says so, or no provider is saved at all (then there's
+    /// nothing else the app can do — a box without a playlist has to be a follower). Adding a playlist later turns it
+    /// back off unless the override is set (Settings › House › Follower only).
+    var isFollowerOnly: Bool { HousePrefs().followerOnly || providers.isEmpty }
+
     /// The House Channel relay ingests `ch` for every room (any playlist channel, not only the relay's own list), with
     /// the full link, login filled in; then House opens (Android LiveViewModel.watchOnHouse).
     func watchOnHouse(_ ch: LiveChannel, vm: LiveModel, state: AppState) {

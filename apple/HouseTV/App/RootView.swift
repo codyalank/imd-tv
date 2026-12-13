@@ -27,7 +27,7 @@ struct RootView: View {
         }
     }
 
-    private var tabs: [Tab] { visibleTabs(sportsOn: app.settings.sportsTab, houseOn: app.houseOn, vodOn: app.settings.vodTabs) }
+    private var tabs: [Tab] { visibleTabs(sportsOn: app.settings.sportsTab, houseOn: app.houseOn, vodOn: app.settings.vodTabs, followerOnly: app.isFollowerOnly) }
 
     var body: some View {
         ZStack {
@@ -68,6 +68,7 @@ struct RootView: View {
         switch state.top {
         case .loading: Color.clear
         case .setup: SetupScreen()
+        case .followerSetup: FollowerSetupScreen()
         case .settings: SettingsScreen()
         case .live: LiveGuideScreen(vm: live, nav: AnyView(nav), onFullScreen: fullScreen)
         case .player(let title, let isLive): PlayerScreen(title: title, vm: isLive ? live : nil)
@@ -98,7 +99,20 @@ struct RootView: View {
         Menus.shared.close()
         // A catch-up programme picked in the guide opens with the movie controls (pause, seek).
         live.openCatchUp = { [state] title in state.playFullScreen(title, live: false) }
-        if app.providers.isEmpty { state.stack = [.setup(editId: nil)]; return }
+        // Follower-only routing (feat/tvos):
+        //  - Zero local playlists is follower-by-necessity. With a saved room → straight to House; without → the
+        //    two-field "Relay URL + Room name" screen (no Add-playlist gate).
+        //  - An explicit `-follower_only YES` launch arg (persisted in HousePrefs.followerOnly) always wins even
+        //    with playlists stored: straight to House, the other tabs stay hidden.
+        //  - `-provision` adds its playlist before start() runs, so this never ambushes a provisioned box.
+        if app.providers.isEmpty {
+            state.stack = HousePrefs().roomName != nil ? [.live] : [.followerSetup]
+            if HousePrefs().roomName != nil { state.selectTab(.HOUSE) }
+            return
+        }
+        if HousePrefs().followerOnly {
+            state.stack = [.live]; state.selectTab(.HOUSE); return
+        }
         if let name = UserDefaults.standard.string(forKey: "testprovider"), let p = app.providers.first(where: { $0.name == name }) { app.select(p) }
         live.reload()
         if let ch = live.devTestPlay() { state.stack = [.live]; state.playFullScreen(ch.name, live: true); return }

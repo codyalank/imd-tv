@@ -176,7 +176,16 @@ struct SettingsBuilder {
                 m.confirm.remove("p.delete")
                 _ = m.pop()
                 app.remove(p); live.reload()
-                if app.providers.isEmpty { state.stack = [.setup(editId: nil)] }
+                if app.providers.isEmpty {
+                    // The last playlist is gone: the box is now follower-only (AppModel.isFollowerOnly treats an
+                    // empty provider list as follower). If a room name is already saved, open House; otherwise go to
+                    // the two-field follower-setup screen (no Add-playlist gate).
+                    if HousePrefs().roomName != nil {
+                        state.stack = [.live]; state.selectTab(.HOUSE)
+                    } else {
+                        state.stack = [.followerSetup]
+                    }
+                }
             } else { m.confirm.insert("p.delete") }
         })
         return r

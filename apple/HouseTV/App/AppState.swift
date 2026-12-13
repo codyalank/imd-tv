@@ -24,6 +24,8 @@ enum Tab: String, CaseIterable, Identifiable {
 enum Screen: Equatable {
     case loading
     case setup(editId: String?)
+    /// Follower-only first-run screen (feat/tvos): two fields, Relay URL + Room name, no Add-playlist gate.
+    case followerSetup
     case settings(group: String?)
     case live, vod, search, sports, house
     case sportsMatch(id: String)

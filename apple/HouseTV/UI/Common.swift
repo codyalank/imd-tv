@@ -25,9 +25,12 @@ func duration(_ ms: Int64) -> String { let m = ms / 60_000; return m >= 60 ? "\(
 func nowMs() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
 
 /// The main menu's entries: SportsHub unless hidden in its settings, House unless switched off.
-func visibleTabs(sportsOn: Bool, houseOn: Bool, vodOn: Bool = true) -> [Tab] {
+/// `followerOnly` hides everything but House and Settings: the box is a pure House Channel mirror with no local
+/// playlists to drive the other tabs (feat/tvos: follower-only mode).
+func visibleTabs(sportsOn: Bool, houseOn: Bool, vodOn: Bool = true, followerOnly: Bool = false) -> [Tab] {
     // vodOn: Movies & Series › Show Movies & Series tabs (#95).
-    Tab.allCases.filter { ($0 != .SPORTS || sportsOn) && ($0 != .HOUSE || houseOn) && (vodOn || ($0 != .MOVIES && $0 != .SERIES)) }
+    if followerOnly { return Tab.allCases.filter { $0 == .HOUSE || $0 == .SETTINGS } }
+    return Tab.allCases.filter { ($0 != .SPORTS || sportsOn) && ($0 != .HOUSE || houseOn) && (vodOn || ($0 != .MOVIES && $0 != .SERIES)) }
 }
 
 /// The tab bar (TopNav). Focus is virtual: `focusedTab` is the tab under the cursor while the menu has focus.
