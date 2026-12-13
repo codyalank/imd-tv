@@ -188,4 +188,47 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual("http://h/live/~iptvu~/~iptvp~/1.ts", BackupLogins.withoutLogin("http://h/live/u1/p1/1.ts", Login(username: "u1", password: "p1")))
         XCTAssertNil(BackupLogins.m3uLogin("http://h/get.php?username=~iptvu~&password=~iptvp~"))
     }
+
+    /// Box-to-box sync is about house state: no credentials cross boxes, Dispatcharr playlists stay on the master.
+    func testSyncSnapshotDropsDispatcharrAndCredentials() throws {
+        let xtream = Provider(id: "u", name: "USA4K", type: .xtream, server: "http://usa4k.site:8080")
+        let dispName = Provider(id: "d1", name: "Dispatcharr (name)", type: .xtream, server: "https://dispatcharr.codylab.net")
+        let dispIp = Provider(id: "d2", name: "Dispatcharr (ip)", type: .m3u)
+        let m3u = "http://10.0.0.208:9191/output/m3u?username=alice&password=sekret"
+        let plexServer = Provider(id: "p", name: "Plex", type: .plex, server: "http://plex:32400")
+        let input: [(provider: Provider, secret: ProviderSecret)] = [
+            (xtream, ProviderSecret(login: Login(username: "alice", password: "sekret"))),
+            (dispName, ProviderSecret(login: Login(username: "cody", password: "token"))),
+            (dispIp, ProviderSecret(url: m3u)),
+            (plexServer, ProviderSecret(login: Login(username: "cody", password: "plex-token"))),
+        ]
+        let snap = SyncSnapshot.make(providers: input, settings: BSettings(), active: "d1")
+        let names = snap.backup.playlists.map(\.name)
+        XCTAssertEqual(["USA4K", "Plex"], names)
+        XCTAssertEqual([nil, nil] as [SLogin?], snap.logins)
+        XCTAssertNil(snap.active, "the active provider pointed at a Dispatcharr entry, which is gone")
+        let json = try encodeSnapshot(snap)
+        XCTAssertFalse(json.contains("alice"))
+        XCTAssertFalse(json.contains("sekret"))
+        XCTAssertFalse(json.contains("plex-token"))
+        XCTAssertFalse(json.contains("dispatcharr.codylab.net"))
+        XCTAssertFalse(json.contains("10.0.0.208"))
+    }
+
+    /// A follower that mirrors the snapshot gains no usable XTREAM/STALKER logins.
+    func testSyncMirrorPlanCarriesNoLogins() {
+        let x = Provider(id: "u", name: "USA4K", type: .xtream, server: "http://usa4k.site:8080")
+        let snap = SyncSnapshot.make(providers: [(x, ProviderSecret(login: Login(username: "alice", password: "sekret")))],
+                                     settings: BSettings(), active: "u")
+        let plan = SyncMirrorPlan.make(snap, existing: [], active: nil)
+        XCTAssertEqual(1, plan.providers.count)
+        XCTAssertNil(plan.providers.first?.secret.login, "credentials must not survive the wire")
+    }
+
+    func testExcludedByHostMatchesCaseAndScheme() {
+        XCTAssertTrue(SyncSnapshot.isExcludedByHost("https://Dispatcharr.CodyLab.net/x"))
+        XCTAssertTrue(SyncSnapshot.isExcludedByHost("http://10.0.0.208:9191/output/m3u"))
+        XCTAssertFalse(SyncSnapshot.isExcludedByHost("https://usa4k.site:8080/player_api.php"))
+        XCTAssertFalse(SyncSnapshot.isExcludedByHost(nil))
+    }
 }
