@@ -18,7 +18,7 @@ settings:
     DEVELOPMENT_TEAM: 92AT8TUNZN
     CODE_SIGN_STYLE: Automatic
     MARKETING_VERSION: "1.1.0"
-    CURRENT_PROJECT_VERSION: "8"
+    CURRENT_PROJECT_VERSION: "14"
 targets:
   HouseTV:
     type: application

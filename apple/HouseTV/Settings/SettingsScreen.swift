@@ -161,7 +161,7 @@ private struct SettingsContent: View {
                             .appleFocus(f, radius: 8, lift: .row, tilts: false)
                     }
                 }
-                .frame(width: 260.dp)
+                .frame(width: 260.dp, alignment: .topLeading)
                 // No focus engine, so no ScrollView: the page shows from row `first`, kept so the cursor stays in view.
                 let first = firstShown(rows, fi, page)
                 VStack(alignment: .leading, spacing: 6.dp) {
@@ -175,7 +175,8 @@ private struct SettingsContent: View {
                     }
                 }
                 .padding(.trailing, 72.dp)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+                .frame(height: 440.dp, alignment: .topLeading)
                 .clipped()
             }
             .padding(48.dp)
@@ -191,25 +192,39 @@ private struct SettingsContent: View {
         .onKeys { e in key(e) }
     }
 
-    /// Rough heights (dp) of rows, for keeping the cursor on screen (Compose's bringIntoView).
+    /// Rough heights (points) of rows, for keeping the cursor on screen (Compose's bringIntoView).
+    /// Must be >= actual rendered height — underestimating lets the cursor slip off the bottom.
     private func height(_ r: SRow) -> Double {
         func lines(_ s: String, _ per: Int) -> Double { s.isEmpty ? 0 : Double(s.split(separator: "\n", omittingEmptySubsequences: false).reduce(0) { $0 + max(1, ($1.count + per - 1) / per) }) }
         switch r.kind {
-        case .row: return 24 + 20 * min(2, lines(r.title, 60)) + 15 * min(3, lines(r.expl, 85)) + 6
-        case .note: return 18 * lines(r.title, 95) + 10
-        case .heading: return 34
-        case .qr: return 220
+        case .row:
+            // SwiftUI inflates nominal font sizes to line-height. Measured: 1-line title+expl ≈ 130, 2-line variants scale.
+            // Padding is 12.dp vertical = 24 pts each side = 48 total. Title line ~30 pts, expl line ~22 pts (incl. 2 pt spacing).
+            let titleLines = max(1, min(2, lines(r.title, 60)))
+            let explLines = min(3, lines(r.expl, 85))
+            let explBlock = explLines > 0 ? 2 + 22 * explLines : 0
+            return 48 + 30 * titleLines + explBlock
+        case .note: return 22 * max(1, lines(r.title, 95)) + 12
+        case .heading: return 44
+        case .qr: return 260
         }
     }
 
-    /// The first row shown: the stored one, moved just enough that the focused row fits (about 444 dp of pane).
+    /// The first row shown: the stored one, moved just enough that the focused row fits in the pane.
+    /// The outer frame in RootView fixes SettingsScreen at 1920×1080 points; inside, 48.dp (96 pt) top+bottom padding
+    /// leaves ~888 pts for content, minus some slack for safe-area and focus lift.
     private func firstShown(_ rows: [SRow], _ fi: Int?, _ page: SettingsPage) -> Int {
         guard let fi, !rows.isEmpty else { return 0 }
-        let avail = 444.0
+        let avail = 820.0
         var first = min(m.scroll[page.key] ?? 0, fi)
-        func used(_ a: Int) -> Double { 56 + rows[a...min(fi + 1, rows.count - 1)].reduce(0) { $0 + height($1) } }
+        // Header (~56 pts) + rows from `a` through fi (+ one row of lookahead) + 12 pts of VStack(spacing: 6.dp) between each.
+        func used(_ a: Int) -> Double {
+            let end = min(fi + 1, rows.count - 1)
+            let rowSum = rows[a...end].reduce(0) { $0 + height($1) }
+            let gaps = Double(max(0, end - a)) * 12
+            return 56 + rowSum + gaps
+        }
         while first < fi, used(first) > avail { first += 1 }
-        // Notes right above the cursor's row come into view with it.
         return first
     }
 
